@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # NÖRONA — İnsan Beyni Etkileşimli Atlası
 
 Web ve İnternet Programcılığı dersi için **HTML, modüler CSS, Modern JavaScript (ES Modules), Web Audio API ve Three.js (r170)** kullanılarak geliştirilmiş etkileşimli 3D insan beyni atlası ve günlük hayat rehberi.
@@ -67,3 +68,7 @@ web_final_proje/
 ## 3D Model Kaynağı ve Lisans
 
 * **Dış Beyin ve İç Limbik Sistem (`assets/models/brain.glb`, `assets/models/limbic.glb`):** **FreeSurfer / OpenNeuro** açık bilimsel insan MRI taramasından elde edilip yüksek çözünürlüklü 3D korteks pial yüzeyi, 3D folia kabartmalı Beyincik, heykelsi Beyin Sapı ve köşe bazlı sulkus derinliği (Ambient Occlusion) ile optimize edilmiştir.
+=======
+# norona-
+Norona Brain Mechanism Project
+>>>>>>> 026ff2cdb267bf1e5c6efe64c8451b2324311ff8
