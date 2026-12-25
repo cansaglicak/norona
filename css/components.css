@@ -1,0 +1,958 @@
+/**
+ * components.css
+ * ------------------------------------------------------------
+ * Editoryal tipografi, kartlar, senaryo zaman çizelgesi,
+ * canlı müzik ekolayzırı, 4-4-6 nefes egzersizi, hover etiketi
+ * ve sahne kontrol düğmeleri.
+ */
+
+/* ============================================================
+   GİRİŞ ANİMASYONU & TİPOGRAFİ
+   ============================================================ */
+@keyframes stageFadeUp {
+  from {
+    opacity: 0.45;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-enter {
+  animation: stageFadeUp 0.24s var(--ease-organic) both;
+}
+
+.stage-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mono-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  letter-spacing: 0.04em;
+}
+
+.eyebrow {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--text-muted);
+}
+
+.editorial-title {
+  font-family: var(--font-serif);
+  font-size: 1.82rem;
+  font-weight: 500;
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  margin: 0 0 14px;
+  color: var(--text-primary);
+}
+
+.editorial-title-sm {
+  font-size: 1.38rem;
+  margin-bottom: 7px;
+}
+
+.editorial-body,
+.editorial-lead {
+  font-size: 0.89rem;
+  line-height: 1.58;
+  color: var(--text-secondary);
+  margin: 0 0 14px;
+}
+
+.editorial-lead {
+  font-size: 0.84rem;
+  margin-bottom: 12px;
+}
+
+/* ============================================================
+   İSTATİSTİK KARTI (Giriş Modu)
+   ============================================================ */
+.stat-callout {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 20px;
+}
+
+.stat-number {
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.stat-desc {
+  font-size: 0.81rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* Adım Noktaları */
+.step-dots-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.step-dot {
+  width: 22px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  transition: width 0.3s var(--ease-organic), background 0.3s ease;
+}
+
+.step-dot.is-active {
+  width: 44px;
+  background: var(--accent);
+}
+
+/* ============================================================
+   DÜĞMELER (Ana, İkincil, HUD, Tema)
+   ============================================================ */
+.stage-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: var(--radius-pill);
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background 0.22s ease, transform 0.18s ease, border-color 0.22s ease;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn-sm {
+  padding: 8px 14px;
+  font-size: 0.8rem;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.btn-primary:hover {
+  background: var(--accent-strong);
+}
+
+.btn-ghost {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+}
+
+.btn-ghost:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.btn-link {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 4px 2px;
+  transition: opacity 0.2s ease;
+}
+
+.btn-link:hover:not(:disabled) {
+  opacity: 0.8;
+}
+
+.btn-link:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-hairline);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-pill);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  transition: background 0.22s ease, border-color 0.22s ease;
+}
+
+.theme-btn:hover {
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+}
+
+.theme-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.theme-btn[data-mode='dark'] .icon-moon {
+  display: none;
+}
+
+.theme-btn[data-mode='light'] .icon-sun {
+  display: none;
+}
+
+/* Alt Sol HUD Düğmeleri */
+.hud-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background 0.22s ease, color 0.22s ease;
+}
+
+.hud-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.hud-btn:hover {
+  color: var(--text-primary);
+  background: var(--surface-subtle);
+}
+
+.hud-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.hud-btn.is-muted {
+  color: var(--text-muted);
+}
+
+/* ============================================================
+   GÜNLÜK HAYAT SENARYOLARI & ZAMAN ÇİZELGESİ
+   ============================================================ */
+.scenario-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 13px;
+}
+
+.scenario-pill,
+.lobe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.79rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.scenario-pill:hover,
+.lobe-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.scenario-pill.is-active,
+.lobe-chip.is-active {
+  background: var(--surface-elevated);
+  border-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Adım Zaman Çizelgesi */
+.timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 11px;
+}
+
+.timeline-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid transparent;
+  text-align: left;
+  transition: background 0.22s ease, border-color 0.22s ease;
+}
+
+.timeline-step:hover {
+  background: var(--surface-hover);
+}
+
+.timeline-step.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.timeline-marker {
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  width: 24px;
+  flex-shrink: 0;
+}
+
+.timeline-step.is-active .timeline-marker {
+  color: var(--accent);
+}
+
+.timeline-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timeline-region {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.timeline-step.is-active .timeline-region {
+  color: var(--accent);
+}
+
+.timeline-title {
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+/* Aktif Adım Açıklama Kutusu */
+.step-detail-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 12px;
+}
+
+.step-detail-title {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 7px;
+}
+
+.step-detail-text {
+  font-size: 0.86rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  margin: 0 0 12px;
+}
+
+.step-nav-mini {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 9px;
+}
+
+/* ============================================================
+   CANLI MÜZİK & EKOLAYZIR KARTI
+   ============================================================ */
+.audio-card {
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 11px;
+}
+
+.audio-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.audio-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.audio-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.audio-controls {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.btn-chip {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  transition: opacity 0.2s ease, background 0.2s ease;
+}
+
+.btn-chip:hover {
+  opacity: 0.88;
+}
+
+.btn-chip-subtle {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-hairline);
+}
+
+.btn-chip-subtle:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.eq-bars {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  align-items: end;
+  gap: 4px;
+  height: 28px;
+}
+
+.eq-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(to top, var(--accent), #f3cb83);
+  transform-origin: bottom;
+  transform: scaleY(0.1);
+  transition: transform 0.08s linear;
+}
+
+/* ============================================================
+   ETKİLEŞİMLİ 4-4-6 NEFES EGZERSİZİ KARTI
+   ============================================================ */
+.breath-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 15px;
+  border-radius: var(--radius-md);
+  background: var(--sage-soft);
+  border: 1px solid rgba(100, 188, 169, 0.28);
+  margin-bottom: 16px;
+}
+
+.breath-visual {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.breath-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(100, 188, 169, 0.34), rgba(100, 188, 169, 0.08));
+  border: 1.5px solid var(--sage);
+  transform: scale(0.76);
+  will-change: transform;
+}
+
+.breath-center {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.breath-phase {
+  display: block;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.breath-counter {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--sage);
+  margin-top: 2px;
+}
+
+.breath-info {
+  flex: 1;
+}
+
+.breath-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.breath-desc {
+  font-size: 0.77rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+  margin: 0 0 10px;
+}
+
+/* ============================================================
+   GÜNLÜK HAYAT İPUCU KUTUSU
+   ============================================================ */
+.tip-callout {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border-left: 3px solid var(--accent);
+}
+
+.tip-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--accent);
+  margin-bottom: 5px;
+}
+
+.tip-body {
+  font-size: 0.83rem;
+  line-height: 1.58;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* ============================================================
+   LOBLARI KEŞFET MODU
+   ============================================================ */
+.explore-hint {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.lobe-chips-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.lobe-chip {
+  padding: 7px 11px;
+  border-radius: var(--radius-pill);
+  font-size: 0.76rem;
+}
+
+.lobe-header {
+  margin-bottom: 12px;
+}
+
+.lobe-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+
+.latin-name {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  margin-top: -6px;
+}
+
+.detail-section {
+  margin-bottom: 15px;
+}
+
+.detail-heading {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-muted);
+  margin: 0 0 8px;
+}
+
+.detail-list {
+  margin: 0;
+  padding-left: 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+  line-height: 1.52;
+  color: var(--text-secondary);
+}
+
+.detail-para {
+  font-size: 0.85rem;
+  line-height: 1.58;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* ============================================================
+   HOVER ETİKETİ & AKTİF AKIŞ ÇUBUĞU & YÜKLEME PERDESİ
+   ============================================================ */
+.brain-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-pill);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  will-change: transform;
+}
+
+.brain-tooltip.is-visible {
+  opacity: 1;
+}
+
+.tooltip-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tooltip-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.tooltip-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.tooltip-role {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+}
+
+.flow-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.flow-arrow {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+/* Yükleme Perdesi Elemanları */
+.loader-wordmark {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+.loader-bar-track {
+  width: 210px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--border-hairline);
+  overflow: hidden;
+}
+
+.loader-bar-fill {
+  width: 14%;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 99px;
+  transition: width 0.25s ease;
+}
+
+.loader-status {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* ============================================================
+   KARAKTER SEÇİCİ (Kız / Erkek), ETKİ ETİKETİ & BEYNE DALIŞ
+   ============================================================ */
+.activity-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.gender-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  gap: 2px;
+}
+
+.gender-btn {
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.gender-btn.is-active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.impact-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.71rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.impact-badge.is-positive {
+  background: var(--sage-soft);
+  color: var(--sage);
+  border: 1px solid rgba(100, 188, 169, 0.28);
+}
+
+.impact-badge.is-negative {
+  background: rgba(224, 82, 99, 0.16);
+  color: #f06a7a;
+  border: 1px solid rgba(224, 82, 99, 0.34);
+}
+
+[data-theme='light'] .impact-badge.is-negative {
+  color: #b8293b;
+  background: rgba(212, 54, 74, 0.11);
+}
+
+.activity-stage-box {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 14px;
+}
+
+.activity-stage-box.is-negative {
+  border-color: rgba(224, 82, 99, 0.36);
+}
+
+.activity-caption {
+  font-size: 0.84rem;
+  line-height: 1.56;
+  color: var(--text-secondary);
+  margin: 0 0 13px;
+}
+
+.btn-dive {
+  width: 100%;
+  padding: 12px 18px;
+  font-size: 0.87rem;
+  box-shadow: 0 8px 24px rgba(229, 138, 94, 0.24);
+}
+
+.btn-dive.is-negative {
+  background: #d94659;
+  color: #fff8f9;
+  box-shadow: 0 8px 24px rgba(217, 70, 89, 0.28);
+}
+
+.btn-dive.is-negative:hover {
+  background: #c23649;
+}
+
+.back-to-activity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 12px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+/* 3D Sahne Alt-Ortasında Yüzen "Beynin İçine Gir" Düğmesi */
+@keyframes diveHaloPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.35;
+  }
+}
+
+.dive-floating-cta {
+  position: fixed;
+  top: 78px;
+  left: 28px;
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-elevated);
+  border: 1px solid var(--accent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-pill);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  transition: transform 0.22s var(--ease-organic), background 0.22s ease, border-color 0.22s ease;
+}
+
+.dive-floating-cta:hover {
+  transform: translateY(-2px);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.dive-floating-cta.is-negative {
+  border-color: #e05263;
+}
+
+.dive-floating-cta.is-negative:hover {
+  background: #d94659;
+  color: #fff8f9;
+}
+
+.dive-pulse-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  position: relative;
+}
+
+.dive-floating-cta.is-negative .dive-pulse-dot {
+  background: #e05263;
+}
+
+.dive-pulse-dot::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  color: inherit;
+  animation: diveHaloPulse 1.8s ease-in-out infinite;
+}
+
+@media (max-width: 767px) {
+  .dive-floating-cta {
+    left: 50%;
+    bottom: auto;
+    top: 162px;
+  }
+}

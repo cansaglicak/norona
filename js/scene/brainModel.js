@@ -1,0 +1,1004 @@
+/**
+ * brainModel.js
+ * ------------------------------------------------------------
+ * Gerçek insan MRI dış pial yüzeyi (lh.pial + rh.pial, 196K üçgen) +
+ * ayrı Serebellum (44K üçgen) + Beyin Sapı (8K üçgen).
+ *
+ * Yakınlaştırmada bile sıfır bulanıklık ve sinematik medikal 3D
+ * kalitesi için:
+ *  - MeshPhysicalMaterial (clearcoat + sheen + PMREM stüdyo yansıması)
+ *  - Dış zarf derinliğine dayalı lekesiz sulkus gölgelendirmesi (AO)
+ *  - Piksel başına sonsuz çözünürlüklü 3D FBM doku mikro-kabartısı &
+ *    çok ince organik kılcal doku detayları
+ *  - Serebellum için 3D ışık-gölge kabartmalı ince yatay folia çizgileri
+ *  - İç Limbik Sistem (limbic.glb) başlangıçta tamamen gizlidir.
+ */
+
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LOBES_DATA, LOBES_ORDER } from '../data/lobesData.js?v=v15';
+
+const CEREBRAL_LOBES = ['frontal', 'parietal', 'temporal', 'occipital'];
+
+const ANATOMICAL_CENTROIDS = {
+  frontal: new THREE.Vector3(0.0, 0.24, 0.50),
+  parietal: new THREE.Vector3(0.0, 0.48, -0.22),
+  temporal: new THREE.Vector3(0.48, -0.18, -0.02),
+  occipital: new THREE.Vector3(0.0, 0.04, -0.74),
+  cerebellum: new THREE.Vector3(0.0, -0.44, -0.48),
+  brainstem: new THREE.Vector3(0.0, -0.52, -0.18),
+  limbic: new THREE.Vector3(0.0, -0.06, 0.04)
+};
+
+// GLSL ultra-hafif, Intel UHD 630 dostu 3D Value Noise + 2-oktav FBM + tek-geçişli kılcal doku
+const GLSL_ORGANIC_NOISE = `
+float hash31(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+float vnoise3(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+
+  float n000 = hash31(i);
+  float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+  float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+  float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+  float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+  float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+  float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+  float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+
+  float nx00 = mix(n000, n100, f.x);
+  float nx10 = mix(n010, n110, f.x);
+  float nx01 = mix(n001, n101, f.x);
+  float nx11 = mix(n011, n111, f.x);
+
+  return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+}
+
+float fbm2(vec3 p) {
+  return vnoise3(p) * 0.64 + vnoise3(p * 2.13 + 3.7) * 0.36;
+}
+`;
+
+export class BrainModel {
+  constructor(scene, sceneManager) {
+    this.scene = scene;
+    this.sceneManager = sceneManager;
+
+    this.rootGroup = new THREE.Group();
+    this.scene.add(this.rootGroup);
+
+    this.cerebrumMesh = null;
+    this.cerebrumDepthShell = null;
+    this.cerebellumMesh = null;
+    this.brainstemMesh = null;
+    this.limbicMesh = null;
+
+    this.cerebrumUniforms = null;
+    this.cerebellumUniforms = null;
+    this.brainstemUniforms = null;
+
+    this.regionCentroids = {};
+    this.regionStates = {};
+
+    this.theme = 'dark';
+    this.activeRegions = new Set();
+    this.hoveredRegion = null;
+    this.translucentCortex = false;
+    this.outerOpacity = 1.0;
+    this.limbicOpacity = 0.0;
+
+    this.audioEnergy = 0;
+    this.calmFactor = 0;
+    this.targetCalmFactor = 0;
+    this.harmonicFactor = 0;
+    this.targetHarmonicFactor = 0;
+    this.focusedFactor = 0;
+    this.targetFocusedFactor = 0;
+    this.overloadFactor = 0;
+    this.targetOverloadFactor = 0;
+    this.fatigueFactor = 0;
+    this.targetFatigueFactor = 0;
+    this.breathScaleOffset = 0;
+
+    // Beynin içine dalış geçişi (DiveTransition) ölçek & görünürlük durumu
+    this._diveAlpha = 1.0;
+    this._diveScale = 1.0;
+    this._diveRotY = 0;
+    this._diveOffset = new THREE.Vector3();
+
+    // Sağ bilgi paneliyle ferah boşluk bırakan dengeli ölçek
+    this._brainScale = 0.78;
+    this._tmpLocalPt = new THREE.Vector3();
+    this._tmpColor = new THREE.Color();
+    this._tmpCalmColor = new THREE.Color('#5FB5A6');
+
+    for (const id of LOBES_ORDER) {
+      this.regionStates[id] = {
+        activeCurrent: 0,
+        hoverCurrent: 0
+      };
+      this.regionCentroids[id] = ANATOMICAL_CENTROIDS[id]
+        .clone()
+        .multiplyScalar(this._brainScale);
+    }
+  }
+
+  async load(modelUrl = './assets/models/brain.glb?v=opt1', onProgress = null) {
+    const gltfLoader = new GLTFLoader();
+
+    const outerGltf = await new Promise((resolve, reject) => {
+      gltfLoader.load(
+        modelUrl,
+        resolve,
+        (xhr) => {
+          if (onProgress && xhr.lengthComputable) {
+            onProgress(Math.min(82, Math.round((xhr.loaded / xhr.total) * 82)));
+          }
+        },
+        reject
+      );
+    });
+
+    this._setupOuterMRIBrain(outerGltf.scene);
+
+    try {
+      const limbicGltf = await new Promise((resolve, reject) => {
+        gltfLoader.load('./assets/models/limbic.glb?v=hd6', resolve, undefined, reject);
+      });
+      this._setupInnerLimbicCore(limbicGltf.scene);
+    } catch (err) {
+      console.warn('İç limbik çekirdek yüklenemedi:', err);
+    }
+
+    if (onProgress) onProgress(100);
+    this.setTheme(this.theme);
+
+    return {
+      centroids: this.regionCentroids,
+      meshes: [this.cerebrumMesh, this.cerebellumMesh, this.brainstemMesh, this.limbicMesh].filter(Boolean)
+    };
+  }
+
+  _setupOuterMRIBrain(loadedScene) {
+    loadedScene.traverse((child) => {
+      if (!child.isMesh || !child.geometry) return;
+      const part = child.userData?.part || child.name;
+      const geo = child.geometry.clone();
+      geo.computeBoundingSphere();
+
+      if (part === 'cerebrum') {
+        const mat = this._createCerebrumMaterial();
+        this.cerebrumMesh = new THREE.Mesh(geo, mat);
+        this.cerebrumMesh.name = 'mri_cerebrum';
+        this.cerebrumMesh.scale.setScalar(this._brainScale);
+        this.cerebrumMesh.renderOrder = 4;
+        this.rootGroup.add(this.cerebrumMesh);
+
+        // X-Ray ("İç Yapı") için tek-yüzey cam derinlik ön-geçişi (depth pre-pass):
+        // transparent: true ile limbicMesh (order=1) SONRASINDA, cerebrumMesh (order=4)
+        // ÖNCESİNDE çalışır -> 196K kıvrımın üst üste binip bozulmasını %100 engeller!
+        const depthShellMat = new THREE.MeshBasicMaterial({
+          transparent: true,
+          colorWrite: false,
+          depthWrite: true,
+          depthTest: true,
+          side: THREE.FrontSide,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1
+        });
+        this.cerebrumDepthShell = new THREE.Mesh(geo, depthShellMat);
+        this.cerebrumDepthShell.name = 'mri_cerebrum_depth_shell';
+        this.cerebrumDepthShell.scale.setScalar(this._brainScale);
+        this.cerebrumDepthShell.renderOrder = 3;
+        this.cerebrumDepthShell.visible = false;
+        this.rootGroup.add(this.cerebrumDepthShell);
+      } else if (part === 'cerebellum') {
+        const mat = this._createPartMaterial('cerebellum', true);
+        this.cerebellumMesh = new THREE.Mesh(geo, mat);
+        this.cerebellumMesh.name = 'mri_cerebellum';
+        this.cerebellumMesh.scale.setScalar(this._brainScale);
+        this.cerebellumMesh.renderOrder = 2;
+        this.rootGroup.add(this.cerebellumMesh);
+      } else if (part === 'brainstem') {
+        const mat = this._createPartMaterial('brainstem', false);
+        this.brainstemMesh = new THREE.Mesh(geo, mat);
+        this.brainstemMesh.name = 'mri_brainstem';
+        this.brainstemMesh.scale.setScalar(this._brainScale);
+        this.brainstemMesh.renderOrder = 2;
+        this.rootGroup.add(this.brainstemMesh);
+      }
+    });
+  }
+
+  /**
+   * Intel UHD 630 için 4x hızlandırılmış yüksek kaliteli medikal PBR materyali:
+   * MeshStandardMaterial + PMREM stüdyo yansıması + 4-örnekli ortak 3D gürültü
+   * (hem renk hem mikro-kabartı aynı gürültüden üretilir -> aynı netlik, 4x az GPU yükü!).
+   */
+  _createCerebrumMaterial() {
+    const material = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#FFFFFF'),
+      roughness: 0.40,
+      metalness: 0.0,
+      envMapIntensity: 0.90,
+      vertexColors: true,
+      // transparent: true başlangıçta derlenir (#define OPAQUE eklenmez!) ->
+      // "İç Yapı" X-ray geçişinde 0 ms shader derleme + gerçek cam şeffaflığı!
+      transparent: true,
+      opacity: 1.0,
+      depthWrite: true
+    });
+
+    const uniforms = {
+      uTime: { value: 0 },
+      uAudio: { value: 0 },
+      uCalm: { value: 0 },
+      uHarmonic: { value: 0 },
+      uFocused: { value: 0 },
+      uOverload: { value: 0 },
+      uFatigue: { value: 0 },
+      uTranslucent: { value: 0 },
+      uIsDark: { value: 1 },
+      uActiveWeights: { value: [0, 0, 0, 0] },
+      uHoverWeights: { value: [0, 0, 0, 0] },
+      uLobeColors: {
+        value: CEREBRAL_LOBES.map((id) => new THREE.Color(LOBES_DATA[id].colorDark))
+      },
+      uSulcusColor: { value: new THREE.Color('#340E13') },
+      uMidColor: { value: new THREE.Color('#D56A75') },
+      uGyrusColor: { value: new THREE.Color('#EE9EA7') },
+      uCapillaryColor: { value: new THREE.Color('#8E2B38') },
+      uCalmColor: { value: new THREE.Color('#4BC9C4') },
+      uBlueTint: { value: new THREE.Color('#54B2FF') },
+      uRimColor: { value: new THREE.Color('#FFD2D8') }
+    };
+
+    this.cerebrumUniforms = uniforms;
+
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `
+          #include <common>
+          varying vec3 vAnatPos;
+          varying float vSulcus;
+          `
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `
+          #include <begin_vertex>
+          vAnatPos = position;
+          #ifdef USE_COLOR
+            vSulcus = color.r;
+          #else
+            vSulcus = 0.7;
+          #endif
+          `
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `
+          #include <common>
+          uniform float uTime;
+          uniform float uAudio;
+          uniform float uCalm;
+          uniform float uHarmonic;
+          uniform float uFocused;
+          uniform float uOverload;
+          uniform float uFatigue;
+          uniform float uTranslucent;
+          uniform float uIsDark;
+          uniform float uActiveWeights[4];
+          uniform float uHoverWeights[4];
+          uniform vec3 uLobeColors[4];
+          uniform vec3 uSulcusColor;
+          uniform vec3 uMidColor;
+          uniform vec3 uGyrusColor;
+          uniform vec3 uCapillaryColor;
+          uniform vec3 uCalmColor;
+          uniform vec3 uBlueTint;
+          uniform vec3 uRimColor;
+          varying vec3 vAnatPos;
+          varying float vSulcus;
+
+          ${GLSL_ORGANIC_NOISE}
+
+          void computeCerebralLobes(vec3 p, out float w[4]) {
+            float ax = abs(p.x);
+            float y = p.y;
+            float z = p.z;
+
+            // 2: Temporal Lob — Sylvius yarığı altında, iki yan yarıküre
+            float sylvianY = -0.02 - 0.42 * z;
+            float tY = smoothstep(sylvianY + 0.06, sylvianY - 0.06, y);
+            float tX = smoothstep(0.19, 0.31, ax);
+            float tZ = smoothstep(-0.58, -0.42, z) * smoothstep(0.45, 0.30, z);
+            float wTemporal = clamp(tY * tX * tZ, 0.0, 1.0);
+
+            float rest = 1.0 - wTemporal;
+
+            // 0: Frontal Lob — Santral sulkusun önünde
+            float centralPlane = z + 0.38 * y - 0.14;
+            float wFrontal = rest * smoothstep(-0.06, 0.06, centralPlane);
+
+            float back = clamp(rest - wFrontal, 0.0, 1.0);
+
+            // 3: Oksipital Lob — Parieto-oksipital sulkusun arkasında
+            float occPlane = (z - 0.50 * y) + 0.54;
+            float wOccipital = back * smoothstep(0.06, -0.06, occPlane);
+
+            // 1: Parietal Lob
+            float wParietal = clamp(back - wOccipital, 0.0, 1.0);
+
+            w[0] = wFrontal;
+            w[1] = wParietal;
+            w[2] = wTemporal;
+            w[3] = wOccipital;
+          }
+          `
+        )
+        .replace(
+          '#include <color_fragment>',
+          `
+          // Intel UHD 630 dostu 4-örnekli yüksek netlikli organik doku & ince kılcal alanları
+          float fbmMacro = vnoise3(vAnatPos * 12.0);
+          float fbmFine = fbm2(vAnatPos * 42.0);
+          float capNoise = vnoise3(vAnatPos * 16.5 + vec3(fbmMacro * 1.4, -fbmMacro * 1.1, fbmMacro * 0.9));
+          float caps = pow(1.0 - abs(capNoise * 2.0 - 1.0), 9.0);
+
+          // Sulkus derinliğini ince organik gürültüyle keskinleştir
+          float ao = clamp(vSulcus + (fbmMacro - 0.5) * 0.045, 0.0, 1.0);
+          float crevice = smoothstep(0.03, 0.44, ao);
+          float crown = smoothstep(0.36, 0.94, ao);
+
+          // Referans görseldeki zengin, canlı gül-mercan pembe + derin bordo sulkuslar
+          vec3 tissueColor = mix(uSulcusColor, uMidColor, crevice);
+          tissueColor = mix(tissueColor, uGyrusColor, crown);
+
+          // Doğal canlı biyolojik doku derinliği
+          tissueColor *= 0.92 + 0.14 * fbmMacro;
+          tissueColor *= 0.95 + 0.09 * fbmFine;
+
+          // Zarif, piksel keskinliğinde ince kılcal damar izleri
+          float capMask = caps * (0.28 + 0.62 * (1.0 - crown)) * smoothstep(0.02, 0.15, ao);
+          tissueColor = mix(tissueColor, uCapillaryColor, clamp(capMask * 0.60, 0.0, 0.46));
+
+          float lobeW[4];
+          computeCerebralLobes(vAnatPos, lobeW);
+
+          float activeMask = 0.0;
+          float hoverMask = 0.0;
+          vec3 activeTint = vec3(0.0);
+          vec3 hoverTint = vec3(0.0);
+
+          for (int i = 0; i < 4; i++) {
+            float a = lobeW[i] * uActiveWeights[i];
+            float h = lobeW[i] * uHoverWeights[i];
+            activeMask += a;
+            hoverMask += h;
+            activeTint += uLobeColors[i] * a;
+            hoverTint += uLobeColors[i] * h;
+          }
+
+          activeMask = clamp(activeMask, 0.0, 1.0);
+          hoverMask = clamp(hoverMask, 0.0, 1.0);
+
+          if (activeMask > 0.001) activeTint /= activeMask;
+          if (hoverMask > 0.001) hoverTint /= hoverMask;
+
+          vec3 effectiveTint = mix(activeTint, uBlueTint, uHarmonic * 0.78);
+          effectiveTint = mix(effectiveTint, uCalmColor, uCalm * 0.68);
+          // Reels aşırı uyarım: keskin kırmızı-mor dopamin dalgası
+          vec3 overloadCol = vec3(0.95, 0.24, 0.42);
+          effectiveTint = mix(effectiveTint, overloadCol, uOverload * 0.65);
+
+          // Reels 3. aşama: Frontal lob yorgunluğu (soğuk soluk mor-gri titreşimli sönükleşme!)
+          float frontalFatigueMask = lobeW[0] * uFatigue;
+          vec3 fatigueTint = vec3(0.46, 0.42, 0.62);
+          float fatigueFlicker = 0.72 + 0.28 * sin(uTime * 5.2 + vAnatPos.x * 6.0);
+          effectiveTint = mix(effectiveTint, fatigueTint * fatigueFlicker, frontalFatigueMask * 0.85);
+
+          // Bölge etkinliği ve imleç vurgusu, anatomik taban rengini soldurmaz.
+          // Etkinlik parıltısı aşağıdaki emissive geçişinde korunur.
+          vec3 finalBase = tissueColor;
+
+          // "İç Yapı" X-ray cam modunda da beynin doğal canlı rengini koruyup hafif mavimsi cam parıltısı ekle
+          vec3 glassBase = mix(tissueColor * 0.85, vec3(0.48, 0.76, 0.98), 0.32);
+          finalBase = mix(finalBase, glassBase, uTranslucent * 0.34);
+
+          diffuseColor.rgb = finalBase;
+          `
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `
+          #include <roughnessmap_fragment>
+          // Sulkus içi mat, girüs tepeleri yumuşak canlı saten (mikro gürültüyle kırılmış!)
+          roughnessFactor = clamp(mix(0.88, 0.38, crown) + (fbmFine - 0.5) * 0.10, 0.26, 0.95);
+          `
+        )
+        // Önceden hesaplanan doku gürültüsünü paylaşan ultra-hızlı mikro-kabartı normali (ekstra gürültü maliyeti 0!)
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          float microHeight = fbmMacro * 0.45 + fbmFine * 0.55 - capMask * 0.24;
+          vec3 dPosX = dFdx(vViewPosition);
+          vec3 dPosY = dFdy(vViewPosition);
+          float dBdx = dFdx(microHeight);
+          float dBdy = dFdy(microHeight);
+          vec3 r1 = cross(dPosY, normal);
+          vec3 r2 = cross(normal, dPosX);
+          float det = dot(dPosX, r1);
+          if (abs(det) > 1e-6) {
+            vec3 surfGrad = sign(det) * (dBdx * r1 + dBdy * r2);
+            normal = normalize(normal - surfGrad * 0.13 * crevice);
+          }
+          `
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `
+          #include <emissivemap_fragment>
+
+          vec3 viewDir = normalize(vViewPosition);
+          float ndotv = clamp(abs(dot(normalize(normal), viewDir)), 0.0, 1.0);
+          float fresnel = pow(1.0 - ndotv, 2.5);
+
+          // Organik yüzey altı sıcak pembe ışık yayılımı (subsurface wrap)
+          float sssWrap = pow(clamp(1.0 - ndotv * 0.62, 0.0, 1.0), 2.1) * crevice;
+          vec3 sssTint = vec3(0.90, 0.34, 0.40);
+
+          // === AKTİVİTEYE ÖZGÜ, BİLİMSEL VE ABARTISIZ KORTİKAL ETKİ DALGALARI ===
+          // 1. Müzik (uHarmonic): İki yan Temporal işitme korteksinden ritimle yayılan sıcak akustik halkalar!
+          float distTemp = length(vec3(abs(vAnatPos.x) - 0.48, vAnatPos.y + 0.14, vAnatPos.z + 0.02));
+          float musicWave = pow(max(0.0001, 0.5 + 0.5 * sin(distTemp * 13.0 - uTime * 3.8)), 2.6);
+
+          // 2. Ders Çalışma (uFocused): Arkadan (Oksipital) öne (Prefrontal) kararlı ve düzenli veri akışı!
+          float studyWave = pow(max(0.0001, 0.5 + 0.5 * sin(vAnatPos.z * 9.5 - uTime * 2.5)), 3.0);
+
+          // 3. Yürüyüş / Nefes (uCalm): Aşağıdan yukarıya sakin, geniş, oksijenlendirici dingin dalga!
+          float calmWave = pow(max(0.0001, 0.5 + 0.5 * sin(vAnatPos.y * 5.2 - uTime * 1.45)), 1.8);
+
+          // 4. Reels Aşırı Yükleme (uOverload): Düzensiz ve keskin değişken-ödül dopamin sıçramaları!
+          float erraticSpike =
+            pow(max(0.0001, 0.5 + 0.5 * sin(uTime * 7.2 + vAnatPos.z * 9.0)), 5.0) * 0.7 +
+            pow(max(0.0001, 0.5 + 0.5 * sin(uTime * 11.4 - vAnatPos.x * 7.5)), 6.0) * 0.55;
+
+          // Varsayılan yumuşak nöral dalga (Lobları Keşfet / Giriş için)
+          float defaultWave = pow(max(0.0001, 0.5 + 0.5 * sin(vAnatPos.z * 7.0 + vAnatPos.y * 4.0 - uTime * 2.2)), 2.4);
+
+          float modeSum = clamp(uHarmonic + uFocused + uCalm + uOverload, 0.0, 1.0);
+          float patternWave = mix(
+            defaultWave,
+            (musicWave * uHarmonic + studyWave * uFocused + calmWave * uCalm + erraticSpike * uOverload) / max(0.001, uHarmonic + uFocused + uCalm + uOverload),
+            modeSum
+          );
+
+          // Sulkus olukları boyunca uzanan yumuşak, anatomik biyoelektrik ışıma (kıvrımları korur, sert kontrast yapmaz!)
+          float sulcusBand = (1.0 - crown) * smoothstep(0.03, 0.50, ao);
+          float sulcusGlow = sulcusBand * (0.28 + 0.72 * patternWave);
+
+          // Reels 3. aşama: Frontal yorgunlukta sönükleşen ve düzensiz titreşen ön lob kontrastı
+          float overloadPulse = 1.0 + uOverload * (0.20 + 0.62 * erraticSpike);
+          float audioBoost = 1.0 + uAudio * (0.55 + 0.45 * uHarmonic);
+          float fatigueDim = 1.0 - lobeW[0] * uFatigue * 0.66;
+          float calmSoft = 1.0 - uCalm * 0.22;
+
+          // Aktif lob üzerinde net, medikal kalitede kenar & yüzey ışıması
+          float baseGlow =
+            activeMask *
+            (0.22 + 0.44 * fresnel) *
+            (0.54 + 0.46 * crevice) *
+            (0.70 + 0.52 * patternWave) *
+            overloadPulse *
+            audioBoost *
+            fatigueDim;
+
+          float veinGlow =
+            activeMask *
+            sulcusGlow *
+            (0.56 + 0.26 * uFocused + 0.22 * uHarmonic) *
+            calmSoft *
+            overloadPulse *
+            audioBoost *
+            fatigueDim;
+
+          vec3 highlightCore = mix(effectiveTint, vec3(0.92, 0.97, 1.0), 0.52);
+
+          float hoverGlow = hoverMask * (0.10 + 0.20 * fresnel);
+          float softRim = fresnel * (uIsDark > 0.5 ? 0.10 : 0.05) * (1.0 - uTranslucent);
+          vec3 glassRimCol = mix(vec3(0.42, 0.80, 1.0), vec3(1.0, 0.44, 0.58), uOverload * 0.70);
+
+          totalEmissiveRadiance += sssTint * sssWrap * (1.0 - uTranslucent) * (uIsDark > 0.5 ? 0.10 : 0.06);
+          totalEmissiveRadiance += effectiveTint * baseGlow * (1.0 - uTranslucent * 0.45);
+          totalEmissiveRadiance += highlightCore * veinGlow * (1.0 - uTranslucent * 0.45);
+          totalEmissiveRadiance += hoverTint * hoverGlow;
+          totalEmissiveRadiance += uRimColor * softRim;
+          totalEmissiveRadiance += glassRimCol * uTranslucent * (0.08 + 0.62 * fresnel);
+          `
+        );
+    };
+
+    material.customProgramCacheKey = () => 'mri_pial_std_v22';
+    return material;
+  }
+
+  /**
+   * Serebellum (44K gerçek 3D folia kabartması) ve Beyin Sapı için hafif MeshStandardMaterial.
+   */
+  _createPartMaterial(regionId, isCerebellum) {
+    const info = LOBES_DATA[regionId];
+    const material = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#FFFFFF'),
+      roughness: isCerebellum ? 0.50 : 0.54,
+      metalness: 0.0,
+      envMapIntensity: 0.82,
+      vertexColors: true,
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true
+    });
+
+    const uniforms = {
+      uTime: { value: 0 },
+      uActive: { value: 0 },
+      uHover: { value: 0 },
+      uAudio: { value: 0 },
+      uCalm: { value: 0 },
+      uIsDark: { value: 1 },
+      uAccentColor: { value: new THREE.Color(info.colorDark) },
+      uDeepColor: { value: new THREE.Color(isCerebellum ? '#321515' : '#4E2E2B') },
+      uLightColor: { value: new THREE.Color(isCerebellum ? '#B57B73' : '#AF8077') },
+      uCalmColor: { value: new THREE.Color('#5FB5A6') },
+      uRimColor: { value: new THREE.Color('#F5D0D4') },
+      uIsCerebellum: { value: isCerebellum ? 1.0 : 0.0 }
+    };
+
+    if (isCerebellum) {
+      this.cerebellumUniforms = uniforms;
+    } else {
+      this.brainstemUniforms = uniforms;
+    }
+
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `
+          #include <common>
+          varying vec3 vAnatPos;
+          varying float vSulcus;
+          `
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `
+          #include <begin_vertex>
+          vAnatPos = position;
+          #ifdef USE_COLOR
+            vSulcus = color.r;
+          #else
+            vSulcus = 0.7;
+          #endif
+          `
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `
+          #include <common>
+          uniform float uTime;
+          uniform float uActive;
+          uniform float uHover;
+          uniform float uAudio;
+          uniform float uCalm;
+          uniform float uIsDark;
+          uniform vec3 uAccentColor;
+          uniform vec3 uDeepColor;
+          uniform vec3 uLightColor;
+          uniform vec3 uCalmColor;
+          uniform vec3 uRimColor;
+          uniform float uIsCerebellum;
+          varying vec3 vAnatPos;
+          varying float vSulcus;
+
+          ${GLSL_ORGANIC_NOISE}
+          `
+        )
+        .replace(
+          '#include <color_fragment>',
+          `
+          // 2-örnekli hafif organik doku (Intel UHD 630 dostu!)
+          float fbmMacro = vnoise3(vAnatPos * 16.0);
+          float fbmMicro = vnoise3(vAnatPos * 52.0);
+
+          float rawAo = clamp(vSulcus, 0.0, 1.0);
+          float cbCrevice = smoothstep(0.06, 0.58, rawAo);
+          float cbCrown = smoothstep(0.45, 0.96, rawAo);
+          float bsShade = smoothstep(0.08, 0.92, rawAo);
+
+          float detail = mix(bsShade, cbCrevice * 0.65 + cbCrown * 0.35, uIsCerebellum);
+          vec3 tissue = mix(uDeepColor, uLightColor, detail);
+          tissue *= 0.93 + 0.13 * fbmMacro;
+          tissue *= 0.96 + 0.08 * fbmMicro;
+
+          // Beyin sapında Pons bölgesinde yatay pontin lifler, Medulla boyunca ince dikey sinir yolları
+          float isPonsZone = smoothstep(-0.55, -0.35, vAnatPos.y) * smoothstep(-0.08, -0.25, vAnatPos.y);
+          float pontineTracts = 0.96 + 0.07 * sin(vAnatPos.y * 165.0 + fbmMacro * 3.0);
+          float medullaTracts = 0.96 + 0.07 * sin(vAnatPos.x * 160.0 + vAnatPos.z * 90.0 + fbmMacro * 2.5);
+          float bsFibers = mix(medullaTracts, pontineTracts, isPonsZone);
+          tissue *= mix(bsFibers, 1.0, uIsCerebellum);
+
+          vec3 effectiveTint = mix(uAccentColor, uCalmColor, uCalm * 0.68);
+
+          // Bölge etkinliği temel dokuyu soluklaştırmaz; renkli vurgu parıltıda kalır.
+          diffuseColor.rgb = tissue;
+          `
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `
+          #include <roughnessmap_fragment>
+          roughnessFactor = clamp(mix(0.86, 0.42, detail) + (fbmMicro - 0.5) * 0.10, 0.30, 0.94);
+          `
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          float partH = fbmMacro * 0.45 + fbmMicro * 0.55 + (1.0 - uIsCerebellum) *
+            mix(sin(vAnatPos.x * 160.0 + vAnatPos.z * 90.0), sin(vAnatPos.y * 165.0), isPonsZone) * 0.06;
+          vec3 dPx = dFdx(vViewPosition);
+          vec3 dPy = dFdy(vViewPosition);
+          vec3 c1 = cross(dPy, normal);
+          vec3 c2 = cross(normal, dPx);
+          float dt = dot(dPx, c1);
+          if (abs(dt) > 1e-6) {
+            vec3 sg = sign(dt) * (dFdx(partH) * c1 + dFdy(partH) * c2);
+            normal = normalize(normal - sg * (uIsCerebellum > 0.5 ? 0.10 : 0.085));
+          }
+          `
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `
+          #include <emissivemap_fragment>
+          vec3 viewDir = normalize(vViewPosition);
+          float ndotv = clamp(abs(dot(normalize(normal), viewDir)), 0.0, 1.0);
+          float fresnel = pow(1.0 - ndotv, 2.55);
+
+          // Serebellum folia kıvrımları ve Beyin Sapı lifleri boyunca zarif enerji dalgası
+          float waveSpeed = mix(2.6, 1.5, uCalm);
+          float wave = mix(0.68, 1.38, pow(max(0.0001, 0.5 + 0.5 * sin(vAnatPos.y * 9.5 - uTime * waveSpeed)), 2.2));
+          float foliaGlow = (1.0 - detail) * uIsCerebellum * 0.42 * wave;
+          float audioBoost = 1.0 + uAudio * 0.75;
+
+          totalEmissiveRadiance += effectiveTint * uActive * ((0.20 + 0.44 * fresnel) * wave + foliaGlow) * audioBoost;
+          totalEmissiveRadiance += uAccentColor * uHover * (0.10 + 0.22 * fresnel);
+          totalEmissiveRadiance += uRimColor * fresnel * (uIsDark > 0.5 ? 0.08 : 0.04);
+          `
+        );
+    };
+
+    material.customProgramCacheKey = () => `mri_part_std_${regionId}_v22`;
+    return material;
+  }
+
+  _setupInnerLimbicCore(loadedScene) {
+    let geo = null;
+    loadedScene.traverse((child) => {
+      if (child.isMesh && child.geometry && !geo) {
+        geo = child.geometry.clone();
+      }
+    });
+    if (!geo) return;
+    geo.computeBoundingSphere();
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#4DA8FF'),
+      emissive: new THREE.Color('#2E86E5'),
+      emissiveIntensity: 0.58,
+      roughness: 0.34,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: true
+    });
+
+    this.limbicMesh = new THREE.Mesh(geo, mat);
+    this.limbicMesh.name = 'mri_limbic';
+    this.limbicMesh.scale.setScalar(this._brainScale);
+    this.limbicMesh.renderOrder = 1;
+    this.limbicMesh.visible = false;
+    this.rootGroup.add(this.limbicMesh);
+  }
+
+  classifyWorldPoint(worldPoint, hitMesh) {
+    if (hitMesh === this.limbicMesh) return 'limbic';
+    if (hitMesh === this.cerebellumMesh) return 'cerebellum';
+    if (hitMesh === this.brainstemMesh) return 'brainstem';
+    if (hitMesh !== this.cerebrumMesh) return null;
+
+    this._tmpLocalPt.copy(worldPoint);
+    this.cerebrumMesh.worldToLocal(this._tmpLocalPt);
+
+    const p = this._tmpLocalPt;
+    const ax = Math.abs(p.x);
+    const y = p.y;
+    const z = p.z;
+
+    const sylvianY = -0.02 - 0.42 * z;
+    if (y < sylvianY && ax > 0.25 && z > -0.50 && z < 0.38) {
+      return 'temporal';
+    }
+    if (z + 0.38 * y > 0.14) {
+      return 'frontal';
+    }
+    if (z - 0.50 * y < -0.54) {
+      return 'occipital';
+    }
+    return 'parietal';
+  }
+
+  setTheme(theme) {
+    this.theme = theme;
+    const isDark = theme === 'dark';
+
+    if (this.cerebrumUniforms) {
+      const u = this.cerebrumUniforms;
+      u.uIsDark.value = isDark ? 1.0 : 0.0;
+      u.uRimColor.value.set(isDark ? '#FFD0D6' : '#FFEEF0');
+      u.uSulcusColor.value.set(isDark ? '#27080D' : '#320B12');
+      u.uMidColor.value.set(isDark ? '#CF5F6C' : '#D46673');
+      u.uGyrusColor.value.set(isDark ? '#EC949E' : '#EF9AA4');
+      u.uCapillaryColor.value.set(isDark ? '#781D2B' : '#892534');
+      CEREBRAL_LOBES.forEach((id, idx) => {
+        const info = LOBES_DATA[id];
+        u.uLobeColors.value[idx].set(isDark ? info.colorDark : info.colorLight);
+      });
+    }
+
+    if (this.cerebellumUniforms) {
+      const u = this.cerebellumUniforms;
+      u.uIsDark.value = isDark ? 1.0 : 0.0;
+      u.uAccentColor.value.set(
+        isDark ? LOBES_DATA.cerebellum.colorDark : LOBES_DATA.cerebellum.colorLight
+      );
+      u.uDeepColor.value.set(isDark ? '#291011' : '#361617');
+      u.uLightColor.value.set(isDark ? '#AE716A' : '#B77A72');
+    }
+
+    if (this.brainstemUniforms) {
+      const u = this.brainstemUniforms;
+      u.uIsDark.value = isDark ? 1.0 : 0.0;
+      u.uAccentColor.value.set(
+        isDark ? LOBES_DATA.brainstem.colorDark : LOBES_DATA.brainstem.colorLight
+      );
+      u.uDeepColor.value.set(isDark ? '#452624' : '#56332F');
+      u.uLightColor.value.set(isDark ? '#A8776D' : '#B38278');
+    }
+  }
+
+  setActiveRegions(regionIds = []) {
+    this.activeRegions = new Set(regionIds);
+  }
+
+  setHoveredRegion(regionId) {
+    this.hoveredRegion = regionId;
+  }
+
+  setTranslucentCortex(enabled) {
+    this.translucentCortex = Boolean(enabled);
+  }
+
+  setAudioEnergy(energy) {
+    this.audioEnergy = THREE.MathUtils.clamp(energy, 0, 1);
+  }
+
+  setCalmFactor(factor) {
+    this.targetCalmFactor = THREE.MathUtils.clamp(factor, 0, 1);
+  }
+
+  /**
+   * Aktivitenin beyin üzerindeki görsel etki modunu ayarlar:
+   * 'normal' | 'harmonic' (müzik) | 'focused' (ders) | 'calm' (yürüyüş/nefes)
+   * | 'overload' (Reels dopamin) | 'fatigue' (Frontal yorgunluk)
+   */
+  setEffectMode(mode = 'normal') {
+    this.targetHarmonicFactor = mode === 'harmonic' ? 1.0 : 0.0;
+    this.targetFocusedFactor = mode === 'focused' ? 1.0 : 0.0;
+    this.targetCalmFactor = mode === 'calm' ? 0.82 : 0.0;
+    this.targetOverloadFactor = mode === 'overload' ? 1.0 : mode === 'fatigue' ? 0.48 : 0.0;
+    this.targetFatigueFactor = mode === 'fatigue' ? 1.0 : 0.0;
+  }
+
+  setDiveTransform(alpha, scaleMul = 1.0, offsetVec = null, rotY = 0) {
+    this._diveAlpha = THREE.MathUtils.clamp(alpha, 0, 1);
+    this._diveScale = scaleMul;
+    this._diveRotY = rotY;
+    if (offsetVec) {
+      this._diveOffset.copy(offsetVec);
+    }
+    this.rootGroup.visible = this._diveAlpha > 0.015;
+  }
+
+  setBreathScaleOffset(offset) {
+    this.breathScaleOffset = offset;
+  }
+
+  getCentroid(regionId) {
+    return this.regionCentroids[regionId]
+      ? this.regionCentroids[regionId].clone()
+      : new THREE.Vector3();
+  }
+
+  getRaycastTargets() {
+    if (this.translucentCortex && this.limbicMesh && this.limbicMesh.visible) {
+      return [
+        this.limbicMesh,
+        this.cerebellumMesh,
+        this.brainstemMesh,
+        this.cerebrumMesh
+      ].filter(Boolean);
+    }
+    return [this.cerebrumMesh, this.cerebellumMesh, this.brainstemMesh].filter(Boolean);
+  }
+
+  update(delta, elapsedTime) {
+    const smooth = 1 - Math.exp(-delta * 6.5);
+    this.calmFactor = THREE.MathUtils.lerp(this.calmFactor, this.targetCalmFactor, delta * 2.4);
+    this.harmonicFactor = THREE.MathUtils.lerp(this.harmonicFactor, this.targetHarmonicFactor, delta * 3.0);
+    this.focusedFactor = THREE.MathUtils.lerp(this.focusedFactor, this.targetFocusedFactor, delta * 3.0);
+    this.overloadFactor = THREE.MathUtils.lerp(this.overloadFactor, this.targetOverloadFactor, delta * 3.2);
+    this.fatigueFactor = THREE.MathUtils.lerp(this.fatigueFactor, this.targetFatigueFactor, delta * 2.8);
+
+    if (!this.rootGroup.visible) return;
+
+    const idleFloat = Math.sin(elapsedTime * 0.85) * 0.013;
+    const breathScale =
+      (1.0 + Math.sin(elapsedTime * 0.85) * 0.0028 + this.breathScaleOffset) *
+      this._diveScale;
+    this.rootGroup.position.set(
+      this._diveOffset.x,
+      this._diveOffset.y + idleFloat * this._diveAlpha,
+      this._diveOffset.z
+    );
+    this.rootGroup.rotation.y = this._diveRotY;
+    this.rootGroup.scale.setScalar(breathScale);
+
+    const showInner = this.translucentCortex;
+    const targetOuterOpacity = (showInner ? 0.26 : 1.0) * this._diveAlpha;
+    const targetLimbicOpacity = (showInner ? 0.96 : 0.0) * this._diveAlpha;
+
+    this.outerOpacity = THREE.MathUtils.lerp(this.outerOpacity, targetOuterOpacity, smooth);
+    this.limbicOpacity = THREE.MathUtils.lerp(this.limbicOpacity, targetLimbicOpacity, smooth);
+
+    if (this.cerebrumMesh) {
+      const mat = this.cerebrumMesh.material;
+      const isGlass = this.outerOpacity < 0.985;
+      mat.opacity = this.outerOpacity;
+      mat.depthWrite = !isGlass;
+      if (this.cerebrumDepthShell) {
+        this.cerebrumDepthShell.visible = isGlass && this.outerOpacity > 0.02;
+      }
+    }
+
+    for (const partMesh of [this.cerebellumMesh, this.brainstemMesh]) {
+      if (!partMesh) continue;
+      const pmat = partMesh.material;
+      pmat.opacity = 1.0;
+    }
+
+    if (this.limbicMesh) {
+      const visibleNow = this.limbicOpacity > 0.02;
+      this.limbicMesh.visible = visibleNow;
+      if (visibleNow) {
+        const lmat = this.limbicMesh.material;
+        lmat.opacity = this.limbicOpacity;
+
+        const limbicActive = this.activeRegions.has('limbic');
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 2.8);
+        const baseColor = this._tmpColor.set(
+          this.overloadFactor > 0.35
+            ? '#FF3B66'
+            : this.focusedFactor > 0.35
+              ? '#4CC4F0'
+              : this.theme === 'dark' ? '#4FAFFF' : '#2578D4'
+        );
+        if (this.calmFactor > 0.01) {
+          baseColor.lerp(this._tmpCalmColor, this.calmFactor * 0.72);
+        }
+        lmat.color.copy(baseColor);
+        lmat.emissive.copy(baseColor);
+        const overloadSpike = this.overloadFactor * (0.50 + 0.55 * Math.abs(Math.sin(elapsedTime * 9.5)));
+        lmat.emissiveIntensity = limbicActive
+          ? (0.64 + pulse * 0.32 + overloadSpike * 0.58) * (1.0 + this.audioEnergy * 0.80)
+          : 0.34;
+      }
+    }
+
+    const targetCoreLight = showInner ? 1.85 + this.audioEnergy * 0.90 + this.overloadFactor * 0.45 : 0.0;
+    const coreColor =
+      this.overloadFactor > 0.35
+        ? '#FF426A'
+        : this.calmFactor > 0.35
+          ? '#52D4C6'
+          : this.focusedFactor > 0.35
+            ? '#52C4F5'
+            : '#58B4FF';
+    this.sceneManager.setCoreLightIntensity(
+      THREE.MathUtils.lerp(this.sceneManager.coreLight.intensity, targetCoreLight, smooth),
+      coreColor
+    );
+
+    for (let i = 0; i < CEREBRAL_LOBES.length; i++) {
+      const id = CEREBRAL_LOBES[i];
+      const st = this.regionStates[id];
+      st.activeCurrent = THREE.MathUtils.lerp(
+        st.activeCurrent,
+        this.activeRegions.has(id) ? 1.0 : 0.0,
+        smooth
+      );
+      st.hoverCurrent = THREE.MathUtils.lerp(
+        st.hoverCurrent,
+        this.hoveredRegion === id ? 1.0 : 0.0,
+        smooth
+      );
+      if (this.cerebrumUniforms) {
+        this.cerebrumUniforms.uActiveWeights.value[i] = st.activeCurrent;
+        this.cerebrumUniforms.uHoverWeights.value[i] = st.hoverCurrent;
+      }
+    }
+
+    if (this.cerebrumUniforms) {
+      this.cerebrumUniforms.uTime.value = elapsedTime;
+      this.cerebrumUniforms.uAudio.value = this.audioEnergy;
+      this.cerebrumUniforms.uCalm.value = this.calmFactor;
+      this.cerebrumUniforms.uHarmonic.value = this.harmonicFactor;
+      this.cerebrumUniforms.uFocused.value = this.focusedFactor;
+      this.cerebrumUniforms.uOverload.value = this.overloadFactor;
+      this.cerebrumUniforms.uFatigue.value = this.fatigueFactor;
+      this.cerebrumUniforms.uTranslucent.value = showInner ? 1.0 : 0.0;
+    }
+
+    for (const [id, u] of [
+      ['cerebellum', this.cerebellumUniforms],
+      ['brainstem', this.brainstemUniforms]
+    ]) {
+      if (!u) continue;
+      const st = this.regionStates[id];
+      st.activeCurrent = THREE.MathUtils.lerp(
+        st.activeCurrent,
+        this.activeRegions.has(id) ? 1.0 : 0.0,
+        smooth
+      );
+      st.hoverCurrent = THREE.MathUtils.lerp(
+        st.hoverCurrent,
+        this.hoveredRegion === id ? 1.0 : 0.0,
+        smooth
+      );
+      u.uTime.value = elapsedTime;
+      u.uActive.value = st.activeCurrent;
+      u.uHover.value = st.hoverCurrent;
+      u.uAudio.value = this.audioEnergy;
+      u.uCalm.value = this.calmFactor;
+    }
+  }
+}

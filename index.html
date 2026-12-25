@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NÖRONA — İnsan Beyni Etkileşimli Atlası</title>
+  <meta
+    name="description"
+    content="İnsan beyninin çalışma mekanizmasını, loblarını ve günlük hayattaki etkileşimlerini Three.js ile keşfet."
+  />
+
+  <!-- Editoryal Tipografi (çevrimdışında zarif sistem yazı tiplerine düşer) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Düzenli Modüler Stil Dosyaları -->
+  <link rel="stylesheet" href="./css/theme.css" />
+  <link rel="stylesheet" href="./css/layout.css?v=opt1" />
+  <link rel="stylesheet" href="./css/components.css?v=opt1" />
+
+  <!-- Yerel, Çevrimdışı Çalışabilen Three.js Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Yükleme Perdesi -->
+  <div class="loader-overlay" id="loader-overlay" role="status" aria-live="polite">
+    <div class="loader-wordmark">NÖRONA</div>
+    <div class="loader-bar-track">
+      <div class="loader-bar-fill" id="loader-progress-bar"></div>
+    </div>
+    <div class="loader-status" id="loader-status">Sahne hazırlanıyor...</div>
+  </div>
+
+  <!-- Tam Ekran 3D WebGL Tuvali -->
+  <canvas id="brain-canvas" aria-label="Etkileşimli 3 boyutlu insan beyni modeli"></canvas>
+
+  <!-- Beyne Dalış Sıfır-Takılmalı GPU Geçiş Örtüsü -->
+  <div class="dive-transition-veil" id="dive-transition-veil" aria-hidden="true"></div>
+
+  <!-- Üst Gezinme Çubuğu -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-title">NÖRONA</span>
+      <span class="brand-sub">İnsan Beyni Atlası</span>
+    </div>
+
+    <nav class="mode-nav" role="tablist" aria-label="Uygulama bölümleri">
+      <button type="button" class="mode-btn is-active" data-mode-btn="intro" role="tab" aria-selected="true">
+        Beyin Nedir?
+      </button>
+      <button type="button" class="mode-btn" data-mode-btn="scenarios" role="tab" aria-selected="false">
+        Günlük Hayat
+      </button>
+      <button type="button" class="mode-btn" data-mode-btn="explore" role="tab" aria-selected="false">
+        Lobları Keşfet
+      </button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button type="button" class="theme-btn" id="btn-theme" data-mode="dark" aria-label="Açık atlas temasına geç">
+        <!-- Güneş İkonu -->
+        <svg class="theme-icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <!-- Ay İkonu -->
+        <svg class="theme-icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+        <span class="theme-label">Açık Tema</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Sağ Editoryal Bilgi ve Etkileşim Paneli -->
+  <aside class="side-panel" id="side-panel" aria-label="Bilgi paneli">
+    <button
+      type="button"
+      class="panel-mobile-handle"
+      id="btn-panel-toggle"
+      aria-expanded="true"
+      aria-controls="panel-content"
+    >
+      Bilgi Paneli
+    </button>
+    <div class="panel-scroll" id="panel-content"></div>
+  </aside>
+
+  <!-- Aktif Bölgeleri Gösteren İnce Akış Çubuğu -->
+  <div class="active-flow-pill" id="active-flow-pill" aria-live="polite"></div>
+
+  <!-- Aktivite Dioramasında Karakterin Beynine Dalış Düğmesi -->
+  <button type="button" class="dive-floating-cta" id="btn-dive-floating" hidden>
+    <span class="dive-pulse-dot" aria-hidden="true"></span>
+    <span class="dive-cta-label">Beynin İçine Gir →</span>
+  </button>
+
+  <!-- Sol Alt 3D Sahne Kontrol Çubuğu -->
+  <div class="canvas-hud">
+    <div class="hud-bar">
+      <button type="button" class="hud-btn" id="btn-xray" aria-pressed="false" title="İç limbik sistemi görmek için dış korteksi şeffaflaştır">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+        <span>İç Yapı</span>
+      </button>
+
+      <button type="button" class="hud-btn" id="btn-rotate" aria-pressed="false" title="Otomatik döndürmeyi aç veya kapat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+          <path d="M21 3v6h-6"></path>
+        </svg>
+        <span>Döndür</span>
+      </button>
+
+      <button type="button" class="hud-btn" id="btn-reset" title="Kamera açısını başlangıca al">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+        </svg>
+        <span>Sıfırla</span>
+      </button>
+
+      <button type="button" class="hud-btn" id="btn-quick-mute" hidden title="Sesi aç veya kapat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <span>Ses Açık</span>
+      </button>
+    </div>
+    <div class="canvas-hint">Sürükleyerek döndür · Tekerlekle yakınlaş · Herhangi bir loba tıkla</div>
+  </div>
+
+  <!-- 3D Model Üzerinde İmleç Takip Etiketi -->
+  <div class="brain-tooltip" id="brain-tooltip" role="tooltip" aria-hidden="true">
+    <span class="tooltip-dot"></span>
+    <span class="tooltip-text">
+      <span class="tooltip-name"></span>
+      <span class="tooltip-role"></span>
+    </span>
+  </div>
+
+  <!-- Uygulama Ana Modülü -->
+  <script type="module" src="./js/main.js?v=v21"></script>
+</body>
+</html>

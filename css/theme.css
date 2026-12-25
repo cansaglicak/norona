@@ -1,0 +1,141 @@
+/**
+ * theme.css
+ * ------------------------------------------------------------
+ * Açık (Sıcak Bilim Atlası) ve Koyu (Sinematik Müze) tema
+ * renk paleti, tipografi değişkenleri ve temel sıfırlamalar.
+ */
+
+:root {
+  --font-serif: 'Fraunces', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  --ease-organic: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ============================================================
+   KOYU TEMA — Sinematik Bilim Müzesi (Sıcak Mürekkep & Kehribar)
+   ============================================================ */
+[data-theme='dark'] {
+  --bg-radial-center: #1e1a17;
+  --bg-radial-mid: #131110;
+  --bg-radial-edge: #0b0a09;
+
+  --surface-panel: rgba(23, 20, 18, 0.78);
+  --surface-elevated: rgba(34, 30, 27, 0.72);
+  --surface-subtle: rgba(244, 234, 222, 0.045);
+  --surface-hover: rgba(244, 234, 222, 0.09);
+
+  --border-hairline: rgba(245, 232, 218, 0.1);
+  --border-strong: rgba(245, 232, 218, 0.2);
+
+  --text-primary: #f5eee6;
+  --text-secondary: #bfb4a8;
+  --text-muted: #8c8176;
+
+  --accent: #e58a5e;
+  --accent-soft: rgba(229, 138, 94, 0.16);
+  --accent-strong: #f0a177;
+  --accent-contrast: #17120f;
+
+  --sage: #64bca9;
+  --sage-soft: rgba(100, 188, 169, 0.16);
+
+  --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 245, 235, 0.06);
+  --shadow-pill: 0 10px 30px rgba(0, 0, 0, 0.36);
+
+  --grain-opacity: 0.032;
+}
+
+/* ============================================================
+   AÇIK TEMA — Editoryal Bilim Atlası (Sıcak Parşömen & Mürekkep)
+   ============================================================ */
+[data-theme='light'] {
+  --bg-radial-center: #fbf8f1;
+  --bg-radial-mid: #f2ece0;
+  --bg-radial-edge: #e5dccb;
+
+  --surface-panel: rgba(253, 250, 244, 0.84);
+  --surface-elevated: rgba(255, 253, 249, 0.92);
+  --surface-subtle: rgba(38, 29, 22, 0.045);
+  --surface-hover: rgba(38, 29, 22, 0.085);
+
+  --border-hairline: rgba(42, 33, 26, 0.11);
+  --border-strong: rgba(42, 33, 26, 0.22);
+
+  --text-primary: #201a16;
+  --text-secondary: #584e45;
+  --text-muted: #83776c;
+
+  --accent: #c45736;
+  --accent-soft: rgba(196, 87, 54, 0.12);
+  --accent-strong: #a84224;
+  --accent-contrast: #fffaf5;
+
+  --sage: #2e8c7d;
+  --sage-soft: rgba(46, 140, 125, 0.13);
+
+  --shadow-panel: 0 22px 54px rgba(56, 42, 28, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-pill: 0 8px 24px rgba(56, 42, 28, 0.09);
+
+  --grain-opacity: 0.028;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  background: radial-gradient(
+    circle at 36% 48%,
+    var(--bg-radial-center) 0%,
+    var(--bg-radial-mid) 52%,
+    var(--bg-radial-edge) 100%
+  );
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background 0.55s var(--ease-organic), color 0.35s ease;
+}
+
+/* İnce kağıt / film dokusu (plastik dijital görünümü kırar) */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
