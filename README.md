@@ -1,74 +1,85 @@
-<<<<<<< HEAD
 # NÖRONA — İnsan Beyni Etkileşimli Atlası
 
-Web ve İnternet Programcılığı dersi için **HTML, modüler CSS, Modern JavaScript (ES Modules), Web Audio API ve Three.js (r170)** kullanılarak geliştirilmiş etkileşimli 3D insan beyni atlası ve günlük hayat rehberi.
+NÖRONA, insan beyninin ana bölgelerini ve günlük aktiviteler sırasında nasıl çalıştığını 3B olarak keşfetmeye yarayan etkileşimli bir web projesidir. Arayüz Türkçedir; proje HTML, CSS ve JavaScript ile hazırlanmıştır.
 
-## Nasıl Çalıştırılır?
+## Özellikler
 
-Tarayıcı güvenlik politikaları (CORS) nedeniyle 3D `.glb` modelleri ve ES modülleri yerel bir HTTP sunucusu üzerinden açılmalıdır:
+- **Beyin Nedir?** — Beyinle ilgili dört adımlı kısa anlatım.
+- **Günlük Hayat** — Müzik dinleme, ders çalışma, yürüyüş ve kısa video izleme senaryoları. Senaryolarda etkinleşen beyin bölgelerini ve sinir sinyallerini inceleyebilirsin.
+- **Lobları Keşfet** — Beynin yedi ana bölgesine tıklayarak işlevleri ve günlük hayattaki örnekleri hakkında bilgi alabilirsin.
+- **3B kontroller** — Beyni döndür, yakınlaştır, otomatik dönüşü aç veya iç yapıyı görüntüle.
+- **Açık ve koyu tema** — Görünüm tercihi tarayıcıda saklanır.
+- **Web Audio API** — Müzik senaryosundaki ritim sesi tarayıcıda üretilir; ayrı bir ses dosyası gerekmez.
 
-1. **Tek tıkla (Önerilen):** Klasördeki `baslat.bat` dosyasına çift tıklayın. Tarayıcı otomatik olarak `http://localhost:8080` adresinde açılır.
-2. **VS Code ile:** Klasörü VS Code ile açıp *Live Server* eklentisiyle `index.html` dosyasını çalıştırın.
+## Çalıştırma
 
-> Three.js r170 ve tüm eklentiler `vendor/three/` içinde yerel olarak bulunduğu için sunum sırasında **internet bağlantısı olmadan da** eksiksiz çalışır.
+Proje ES modülleri ve `.glb` 3B modelleri kullandığından `index.html` dosyasını doğrudan açmak yerine yerel bir web sunucusu kullan.
 
-## Klasör ve Dosya Mimarisi (Sunum Rehberi)
+### Windows
+
+1. Proje klasöründe `baslat.bat` dosyasına çift tıkla.
+2. Tarayıcıda `http://localhost:8080` adresi açılır.
+
+`baslat.bat` Python gerektirir. Dosya çalışmazsa proje klasöründe terminal açıp şu komutlardan birini çalıştır:
+
+```bash
+python -m http.server 8080
+```
+
+Windows Python Launcher kuruluysa:
+
+```bash
+py -m http.server 8080
+```
+
+Ardından tarayıcıdan `http://localhost:8080` adresine git. VS Code kullanıyorsan Live Server eklentisiyle `index.html` dosyasını da çalıştırabilirsin.
+
+## Kullanım
+
+- **Sürükle:** 3B beyni döndür.
+- **Fare tekerleği:** Yakınlaştır veya uzaklaştır.
+- **Beyin bölgesine tıkla:** Bölgenin açıklamasını aç.
+- **Üst menü:** Anlatım, günlük senaryolar ve lob keşfi arasında geçiş yap.
+- **Alt kontroller:** İç yapıyı göster, otomatik döndürmeyi aç veya görünümü sıfırla.
+- **Tema düğmesi:** Açık ve koyu görünüm arasında geçiş yap.
+
+## Teknolojiler
+
+- HTML5 ve modüler CSS
+- Modern JavaScript ES Modules
+- Three.js ve GLTFLoader
+- Web Audio API
+- GLB biçiminde yerel 3B modeller
+
+Three.js kütüphanesi ve eklentileri `vendor/three/` klasöründe bulunduğundan uygulama için paket yöneticisi veya derleme adımı gerekmez. Sayfadaki Google Fonts yazı tipleri internet varsa yüklenir; bağlantı yoksa sistem yazı tiplerine geçilir.
+
+## Proje yapısı
 
 ```text
 web_final_proje/
-├── index.html                  # Semantik HTML iskeleti, HUD kontrolleri ve yerel import map
-├── baslat.bat                  # Sunum için tek tıkla Python yerel sunucu başlatıcı
-├── README.md                   # Proje mimarisi, bilimsel özet ve kaynakça
+├── index.html
+├── baslat.bat
 ├── assets/
-│   └── models/
-│       ├── brain.glb           # Yüksek çözünürlüklü dış MRI beyin (~249K üçgen: Korteks + Beyincik + Beyin Sapı, 6,18 MB)
-│       └── limbic.glb          # İç 3D Limbik Sistem çekirdeği (Hipokampus, Amigdala, Talamus, 989 KB)
-├── vendor/
-│   └── three/                  # Yerel Three.js r170 + GLTFLoader + OrbitControls (çevrimdışı destek)
-├── css/
-│   ├── theme.css               # Koyu (Sinematik Müze) & Açık (Bilim Atlası) tema değişkenleri
-│   ├── layout.css              # Tam ekran 3D tuval, üst bar, bilgi paneli, mobil düzen ve perf-lite uyumu
-│   └── components.css          # Senaryo kartları, zaman çizelgesi, 72 BPM ekolayzır, 4-4-6 nefes rehberi, tooltip
-└── js/
-    ├── main.js                 # Ana giriş noktası, 3D raycasting ve 60 FPS render döngüsü
-    ├── data/
-    │   ├── brainIntro.js       # "Beyin Nedir?" 4 adımlık giriş anlatısı
-    │   ├── lobesData.js        # 7 ana beyin bölgesinin görevleri, Latince adları, günlük etkileri ve kamera açıları
-    │   └── scenariosData.js    # 4 günlük hayat senaryosu (Müzik Dinlemek, Ders Çalışmak, Yürüyüş Yapmak, Reels Kaydırmak)
-    ├── scene/
-    │   ├── sceneManager.js     # WebGLRenderer, PMREM stüdyo IBL, ortak sabit ışıklar ve canlı FPS uyarlaması
-    │   ├── cameraController.js # OrbitControls, sinematik uçuş, kadraj dengelemesi ve yürüyüş takip kamerası
-    │   ├── brainModel.js       # Gerçek MRI dış beyin, 4-örnekli organik PBR shader, derinlik ön-geçişli mavimsi cam X-Ray
-    │   ├── neuralPulse.js      # Çift katmanlı DTI sinir yolları, 8-adımlı aksiyon potansiyeli ve odak halkaları
-    │   ├── characterBuilder.js # Kız & Erkek 3D karakterler, metro yolcuları, vatman ve yoldaş köpek modeli
-    │   ├── activityDiorama.js  # 4 tam 360° günlük hayat ortamını koordine eden sahne yöneticisi
-    │   ├── diveTransition.js   # Sıfır-takılmalı küresel kamera yayı + GPU örtülü beynin içine dalış geçişi
-    │   └── dioramas/
-    │       ├── dioramaMaterials.js # Prosedürel ahşap, kumaş, asfalt, M2 hat haritası, BUders YouTube ekranı & kitap sırtları
-    │       ├── metroScene.js       # 5 vagonlu İstanbul M2 (Yenikapı–Hacıosman · Sonraki Durak: Atatürk Oto Sanayi), baş/kuyruk vatman kabinleri ve 5×22m hareketli şehir blokları
-    │       ├── homeStudyScene.js   # 360° bahçeli ev içi çalışma odası, canlı sistem saatli duvar/masa saatleri, BUders Türev laptobu, Yazılım/Matematik kitaplığı
-    │       ├── scenicWalkScene.js  # Bolu Gölcük Tabiat Parkı: zümrüt göl, ikonik ahşap Göl Evi, ~68m kıyı yürüyüş yolu, kuğular, yoldaş köpek & geniş açılı takip kamerası
-    │       └── homeReelsScene.js   # 360° dolu akşam şehri mahallesi, ferah salon (karşı TV ünitesi, kitaplık, canlı Reels ekranı) & 4-4-6 toparlanma rehberi
-    ├── audio/
-    │   └── soundEngine.js      # Web Audio API ile sentezlenen 72 BPM müzik + gerçek zamanlı FFT ritim analizi
-    └── ui/
-        ├── themeManager.js     # Açık / Koyu tema yönetimi ve localStorage kaydı
-        ├── uiController.js     # 3 ana mod akışı, Kız/Erkek geçişi, beyne dalış ve 4-4-6 nefes egzersizi
-        └── tooltip.js          # 3D beyin üzerinde imleç takip eden anatomik bilgi etiketi
+│   └── models/          # brain.glb ve limbic.glb
+├── css/                 # Tema, sayfa düzeni ve bileşen stilleri
+├── js/
+│   ├── audio/           # Web Audio ses motoru
+│   ├── data/            # Anlatım, lob ve senaryo içerikleri
+│   ├── scene/           # Three.js sahnesi ve 3B modeller
+│   └── ui/              # Menü ve kullanıcı arayüzü
+└── vendor/three/        # Three.js ve eklentileri
 ```
 
-## Öne Çıkan Özellikler ve Optimizasyonlar
+## GitHub Pages ile yayınlama
 
-- **3 Ana Etkileşimli Mod:** *Beyin Nedir?* (4 adım), *Günlük Hayat* (4 tam 360° ortam + Kız/Erkek seçimi + beynin içine dalış) ve *Lobları Keşfet* (7 anatomik bölgeye tıklayarak inceleme).
-- **Tek-Yüzey Derinlik Ön-Geçişli (`depth pre-pass`) Mavimsi Cam İç Yapı (X-Ray):** 196K üçgenli kıvrımlarda arka katman çakışması olmadan berrak cam korteks ve içeride parlayan 3D Limbik Sistem.
-- **Aktiviteye Özgü Bilimsel Beyin Etkileri:** Müzikte iki taraflı Temporal buz-mavisi akustik dalgalar, Derste Oksipital→Prefrontal odaklı akış, Yürüyüşte sakinleştirici zümrüt-nane dalgalar, Reels'ta aşırı dopamin uyarımı ve Frontal lob yorgunluğu.
-- **Intel UHD Graphics 630 ve Tüm Bilgisayarlar İçin Akıcılık:** Sabit ortak nokta ışık mimarisi (`0` shader yeniden derleme), açılışta shader ön-ısıtma (`prewarmShaders`), `InstancedMesh` orman/yol optimizasyonu, otomatik dahili GPU tespiti (`perf-lite`) ve canlı FPS izleme.
-- **Canlı Web Audio Ritim & 4-4-6 Nefes Rehberi:** Harici MP3 dosyası gerektirmeden tarayıcıda üretilen 72 BPM müzikle beyinde canlı ritim tepkisi ve Reels yorgunluğu sonrası etkileşimli 4-4-6 nefesle zihin sıfırlama deneyimi.
+1. Depodaki **Settings → Pages** sayfasını aç.
+2. **Build and deployment** bölümünde **Deploy from a branch** seç.
+3. Dal olarak `main`, klasör olarak `/(root)` seçip kaydet.
 
-## 3D Model Kaynağı ve Lisans
+Proje derleme adımı gerektirmez. Yayın ayarlarından sonra GitHub Pages bağlantısı aynı sayfada görünür.
 
-* **Dış Beyin ve İç Limbik Sistem (`assets/models/brain.glb`, `assets/models/limbic.glb`):** **FreeSurfer / OpenNeuro** açık bilimsel insan MRI taramasından elde edilip yüksek çözünürlüklü 3D korteks pial yüzeyi, 3D folia kabartmalı Beyincik, heykelsi Beyin Sapı ve köşe bazlı sulkus derinliği (Ambient Occlusion) ile optimize edilmiştir.
-=======
-# norona-
-Norona Brain Mechanism Project
->>>>>>> 026ff2cdb267bf1e5c6efe64c8451b2324311ff8
+## Kaynaklar ve lisans
+
+`vendor/three/` içindeki Three.js dosyaları kendi lisans koşullarına tabidir; dağıtımdaki lisans bildirimini koru. Beyin modellerinin önceki proje notlarında FreeSurfer/OpenNeuro kaynakları anılıyor, ancak bu depoda özgün veri kümesi bağlantısı ve model lisansı belirtilmiyor. Modelleri herkese açık biçimde yeniden dağıtmadan önce özgün kaynak ve kullanım koşullarını doğrula.
+
+Depoda ayrıca bir `LICENSE` dosyası bulunmuyor. Kodun başkaları tarafından hangi koşullarla kullanılabileceğini belirtmek istiyorsan GitHub’a uygun bir lisans dosyası ekle.
