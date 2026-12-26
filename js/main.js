@@ -15,11 +15,20 @@ import { NeuralPulseSystem } from './scene/neuralPulse.js?v=v20';
 import { ActivityDiorama } from './scene/activityDiorama.js?v=v17';
 import { DiveTransition } from './scene/diveTransition.js?v=v11';
 import { SoundEngine } from './audio/soundEngine.js?v=act3';
-import { ThemeManager } from './ui/themeManager.js?v=v16';
-import { BrainTooltip } from './ui/tooltip.js?v=v15';
-import { UIController } from './ui/uiController.js?v=v15';
+import { ThemeManager } from './ui/themeManager.js?v=v23';
+import { BrainTooltip } from './ui/tooltip.js?v=v23';
+import { UIController } from './ui/uiController.js?v=v23';
+import { i18n } from './i18n/i18n.js?v=v23';
 
 async function bootstrap() {
+  // 0. Dil desteğini (TR / EN) hemen uygula ve üst çubuk düğmelerini bağla
+  i18n.applyStaticDOM();
+  document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      i18n.setLang(btn.dataset.langBtn);
+    });
+  });
+
   const canvas = document.getElementById('brain-canvas');
   const loaderOverlay = document.getElementById('loader-overlay');
   const loaderBar = document.getElementById('loader-progress-bar');
@@ -72,16 +81,16 @@ async function bootstrap() {
 
   // 4. Yüksek Çözünürlüklü 3D Beyin Modelini Yükle
   try {
-    if (loaderStatus) loaderStatus.textContent = 'Anatomik 3D model yükleniyor...';
+    if (loaderStatus) loaderStatus.textContent = i18n.t('loaderLoadingModel');
     await brainModel.load('./assets/models/brain.glb?v=opt1', (pct) => {
       if (loaderBar) loaderBar.style.width = `${Math.max(12, pct)}%`;
-      if (loaderStatus) loaderStatus.textContent = `Korteks geometrisi hazırlanıyor (${pct}%)`;
+      if (loaderStatus) loaderStatus.textContent = i18n.t('loaderGeometry', { pct });
     });
     brainModel.setTheme(themeManager.getTheme());
 
     // Tüm beyin + aktivite sahnelerinin GPU shader'larını açılışta 1 kez önceden derle
     // (ilk tıklamada ve beynin içine girerken 0 ms donma!)
-    if (loaderStatus) loaderStatus.textContent = 'Grafik motoru optimize ediliyor...';
+    if (loaderStatus) loaderStatus.textContent = i18n.t('loaderOptimizing');
     activityDiorama.forEachScenePrewarm(() => {
       const prevLimbic = brainModel.limbicMesh?.visible ?? false;
       if (brainModel.limbicMesh) brainModel.limbicMesh.visible = true;
@@ -91,8 +100,7 @@ async function bootstrap() {
   } catch (err) {
     console.error('3D model yüklenemedi:', err);
     if (loaderStatus) {
-      loaderStatus.textContent =
-        'Model yüklenemedi. Lütfen projeyi yerel sunucuyla (baslat.bat veya Live Server) açın.';
+      loaderStatus.textContent = i18n.t('loaderError');
     }
     return;
   }
@@ -213,7 +221,13 @@ function setupPointerInteractions({
       hoveringHead = pickCharacterHead(e);
       if (hoveringHead) {
         canvas.style.cursor = 'pointer';
-        tooltip.showCustom('Beynin İçine Gir', 'Tıklayıp anlık etkiyi izle', '#E58A5E', e.clientX, e.clientY);
+        tooltip.showCustom(
+          i18n.t('tooltipDiveTitle'),
+          i18n.t('tooltipDiveSub'),
+          '#E58A5E',
+          e.clientX,
+          e.clientY
+        );
       } else {
         canvas.style.cursor = 'grab';
         tooltip.hide();

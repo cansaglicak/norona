@@ -5,6 +5,8 @@
  * arasında pürüzsüz geçişi yönetir ve 3D sahneye bildirir.
  */
 
+import { i18n } from '../i18n/i18n.js?v=v23';
+
 const STORAGE_KEY = 'norona_theme_v1';
 
 export class ThemeManager {
@@ -21,6 +23,10 @@ export class ThemeManager {
         this.setTheme(next);
       });
     }
+
+    i18n.onChange(() => {
+      this._syncButtonLabels();
+    });
   }
 
   _loadInitialTheme() {
@@ -43,20 +49,25 @@ export class ThemeManager {
     this._applyTheme(theme, true);
   }
 
+  _syncButtonLabels() {
+    if (!this.toggleButton) return;
+    const isDark = this.theme === 'dark';
+    this.toggleButton.setAttribute(
+      'aria-label',
+      i18n.t(isDark ? 'themeToLightAria' : 'themeToDarkAria')
+    );
+    const labelEl = this.toggleButton.querySelector('.theme-label');
+    if (labelEl) {
+      labelEl.textContent = i18n.t(isDark ? 'themeLightLabel' : 'themeDarkLabel');
+    }
+  }
+
   _applyTheme(theme, notify) {
     document.documentElement.setAttribute('data-theme', theme);
 
     if (this.toggleButton) {
-      const isDark = theme === 'dark';
-      this.toggleButton.setAttribute(
-        'aria-label',
-        isDark ? 'Açık atlas temasına geç' : 'Koyu müze temasına geç'
-      );
-      const labelEl = this.toggleButton.querySelector('.theme-label');
-      if (labelEl) {
-        labelEl.textContent = isDark ? 'Açık Tema' : 'Koyu Tema';
-      }
       this.toggleButton.dataset.mode = theme;
+      this._syncButtonLabels();
     }
 
     if (notify && typeof this.onThemeChange === 'function') {

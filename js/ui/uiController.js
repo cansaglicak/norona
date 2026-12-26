@@ -8,9 +8,10 @@
  *  3. Lobları Keşfet (7 anatomik bölgeyi serbestçe inceleme)
  */
 
-import { BRAIN_INTRO_STEPS } from '../data/brainIntro.js';
-import { LOBES_DATA, LOBES_ORDER } from '../data/lobesData.js?v=v15';
-import { SCENARIOS_DATA } from '../data/scenariosData.js?v=v13';
+import { getBrainIntroSteps } from '../data/brainIntro.js?v=v23';
+import { getLobesData, LOBES_ORDER } from '../data/lobesData.js?v=v23';
+import { getScenariosData } from '../data/scenariosData.js?v=v23';
+import { i18n } from '../i18n/i18n.js?v=v23';
 
 export class UIController {
   constructor({
@@ -66,6 +67,53 @@ export class UIController {
 
     this._bindGlobalControls();
     this._bindSoundEvents();
+
+    i18n.onChange(() => {
+      this._refreshLanguage();
+    });
+  }
+
+  _getIntroSteps() {
+    return getBrainIntroSteps(i18n.getLang());
+  }
+
+  _getLobesData() {
+    return getLobesData(i18n.getLang());
+  }
+
+  _getScenariosData() {
+    return getScenariosData(i18n.getLang());
+  }
+
+  _refreshLanguage() {
+    // Ses butonlarını güncelle
+    if (this.btnQuickMute) {
+      const isMuted = this.sound.isMuted;
+      this.btnQuickMute.setAttribute(
+        'aria-label',
+        i18n.t(isMuted ? 'hudSoundUnmuteAria' : 'hudSoundMuteAria')
+      );
+      const txt = this.btnQuickMute.querySelector('span');
+      if (txt) txt.textContent = i18n.t(isMuted ? 'hudSoundMuted' : 'hudSoundOn');
+    }
+
+    // Aktif modu kamerayı oynatmadan yeniden çiz
+    if (this.mode === 'intro') {
+      this._applyIntroStep(false);
+    } else if (this.mode === 'scenarios') {
+      if (this.scenarioStage === 'activity') {
+        this._setCanvasHint(i18n.t('hintDiorama'));
+        this._renderActiveFlowPill([]);
+      } else {
+        this._setCanvasHint(i18n.t('hintInBrain'));
+        const scenario = this._getCurrentScenario();
+        const step = scenario.steps[this.scenarioStepIndex];
+        this._renderActiveFlowPill(step.activeRegions);
+      }
+      this._renderScenarioPanel();
+    } else if (this.mode === 'explore') {
+      this._applyExploreLobe(this.selectedLobeId, false);
+    }
   }
 
   init() {
@@ -136,7 +184,8 @@ export class UIController {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
       if (this.mode === 'intro') {
-        if (e.key === 'ArrowRight' && this.introIndex < BRAIN_INTRO_STEPS.length - 1) {
+        const steps = this._getIntroSteps();
+        if (e.key === 'ArrowRight' && this.introIndex < steps.length - 1) {
           this.introIndex++;
           this._applyIntroStep(true);
         } else if (e.key === 'ArrowLeft' && this.introIndex > 0) {
@@ -169,20 +218,23 @@ export class UIController {
       if (this.btnQuickMute) {
         this.btnQuickMute.hidden = !isPlaying;
         this.btnQuickMute.classList.toggle('is-muted', isMuted);
-        this.btnQuickMute.setAttribute('aria-label', isMuted ? 'Sesi aç' : 'Sesi kapat');
+        this.btnQuickMute.setAttribute(
+          'aria-label',
+          i18n.t(isMuted ? 'hudSoundUnmuteAria' : 'hudSoundMuteAria')
+        );
         const txt = this.btnQuickMute.querySelector('span');
-        if (txt) txt.textContent = isMuted ? 'Sessiz' : 'Ses Açık';
+        if (txt) txt.textContent = i18n.t(isMuted ? 'hudSoundMuted' : 'hudSoundOn');
       }
 
       const playBtn = this.panelContent.querySelector('[data-audio-toggle]');
       if (playBtn) {
-        playBtn.textContent = isPlaying ? 'Duraklat' : 'Müziği Başlat';
+        playBtn.textContent = i18n.t(isPlaying ? 'audioPause' : 'audioStart');
         playBtn.classList.toggle('is-playing', isPlaying);
       }
 
       const muteBtn = this.panelContent.querySelector('[data-audio-mute]');
       if (muteBtn) {
-        muteBtn.textContent = isMuted ? 'Sesi Aç' : 'Sessize Al';
+        muteBtn.textContent = i18n.t(isMuted ? 'audioUnmute' : 'audioMute');
         muteBtn.classList.toggle('is-muted', isMuted);
       }
     });
@@ -237,7 +289,7 @@ export class UIController {
    * 3D sahnede bir loba tıklandığında çağrılır.
    */
   handleRegionClick(regionId) {
-    if (!LOBES_DATA[regionId]) return;
+    if (!this._getLobesData()[regionId]) return;
     this.selectedLobeId = regionId;
     if (this.mode !== 'explore') {
       this.setMode('explore', { animateCamera: true });
@@ -268,11 +320,12 @@ export class UIController {
   // =========================================================================
 
   _applyIntroStep(animateCamera = true) {
-    const step = BRAIN_INTRO_STEPS[this.introIndex];
-    const isLast = this.introIndex === BRAIN_INTRO_STEPS.length - 1;
+    const steps = this._getIntroSteps();
+    const step = steps[this.introIndex];
+    const isLast = this.introIndex === steps.length - 1;
     const isFirst = this.introIndex === 0;
 
-    this._setCanvasHint('Sürükleyerek döndür · Tekerlekle yakınlaş · Herhangi bir loba tıkla');
+    this._setCanvasHint(i18n.t('hintBrain'));
 
     this.brainModel.setActiveRegions(step.highlightRegions);
     this.neuralPulse.setPathways(step.pulsePaths);
@@ -287,16 +340,18 @@ export class UIController {
 
     this._renderActiveFlowPill(step.highlightRegions);
 
-    const dotsHtml = BRAIN_INTRO_STEPS.map(
-      (s, i) => `
+    const dotsHtml = steps
+      .map(
+        (s, i) => `
         <button
           type="button"
           class="step-dot ${i === this.introIndex ? 'is-active' : ''}"
           data-intro-jump="${i}"
-          aria-label="Adım ${i + 1}: ${s.title}"
+          aria-label="${i18n.t('introStepAria', { num: i + 1, title: s.title })}"
         ></button>
       `
-    ).join('');
+      )
+      .join('');
 
     this.panelContent.innerHTML = `
       <div class="panel-stage animate-enter">
@@ -318,13 +373,13 @@ export class UIController {
         <div class="stage-actions">
           ${
             !isFirst
-              ? `<button type="button" class="btn btn-ghost" data-intro-prev>Geri</button>`
-              : `<button type="button" class="btn btn-ghost" data-goto-mode="explore">Lobları Gör</button>`
+              ? `<button type="button" class="btn btn-ghost" data-intro-prev>${i18n.t('introBack')}</button>`
+              : `<button type="button" class="btn btn-ghost" data-goto-mode="explore">${i18n.t('introSeeLobes')}</button>`
           }
           ${
             !isLast
-              ? `<button type="button" class="btn btn-primary" data-intro-next>Devam Et →</button>`
-              : `<button type="button" class="btn btn-primary" data-goto-mode="scenarios">Günlük Hayat Senaryoları →</button>`
+              ? `<button type="button" class="btn btn-primary" data-intro-next>${i18n.t('introNext')}</button>`
+              : `<button type="button" class="btn btn-primary" data-goto-mode="scenarios">${i18n.t('introGoScenarios')}</button>`
           }
         </div>
       </div>
@@ -345,7 +400,7 @@ export class UIController {
     });
 
     this.panelContent.querySelector('[data-intro-next]')?.addEventListener('click', () => {
-      if (this.introIndex < BRAIN_INTRO_STEPS.length - 1) {
+      if (this.introIndex < this._getIntroSteps().length - 1) {
         this.introIndex++;
         this._applyIntroStep(true);
       }
@@ -366,7 +421,8 @@ export class UIController {
   // =========================================================================
 
   _getCurrentScenario() {
-    return SCENARIOS_DATA.find((s) => s.id === this.scenarioId) || SCENARIOS_DATA[0];
+    const list = this._getScenariosData();
+    return list.find((s) => s.id === this.scenarioId) || list[0];
   }
 
   _selectScenario(
@@ -409,7 +465,7 @@ export class UIController {
 
     this._renderActiveFlowPill([]);
     this._setFloatingDiveVisible(true, scenario.impactTone === 'negative');
-    this._setCanvasHint('Sürükleyerek ortamı incele · Karakterin başına tıkla veya "Beynin İçine Gir"e bas');
+    this._setCanvasHint(i18n.t('hintDiorama'));
 
     this._renderScenarioPanel();
   }
@@ -424,7 +480,7 @@ export class UIController {
     const step = scenario.steps[stepIndex];
 
     this._setFloatingDiveVisible(false);
-    this._setCanvasHint('Beynin içindesin · Sürükleyerek incele · Aşamalarla etkiyi takip et');
+    this._setCanvasHint(i18n.t('hintInBrain'));
 
     // Beyin lobu ve etki modunu dalış sırasında hemen hazırla
     this.brainModel.setActiveRegions(step.activeRegions);
@@ -458,7 +514,7 @@ export class UIController {
     this.dive.emergeToActivity();
     this._renderActiveFlowPill([]);
     this._setFloatingDiveVisible(true, scenario.impactTone === 'negative');
-    this._setCanvasHint('Sürükleyerek ortamı incele · Karakterin başına tıkla veya "Beynin İçine Gir"e bas');
+    this._setCanvasHint(i18n.t('hintDiorama'));
     this._renderScenarioPanel();
   }
 
@@ -484,13 +540,16 @@ export class UIController {
   }
 
   _renderScenarioPanel() {
+    const scenarios = this._getScenariosData();
+    const lobes = this._getLobesData();
     const scenario = this._getCurrentScenario();
     const step = scenario.steps[this.scenarioStepIndex];
     const isNegative = scenario.impactTone === 'negative';
     const inBrain = this.scenarioStage === 'brain';
 
-    const tabsHtml = SCENARIOS_DATA.map(
-      (sc) => `
+    const tabsHtml = scenarios
+      .map(
+        (sc) => `
         <button
           type="button"
           class="scenario-pill ${sc.id === scenario.id ? 'is-active' : ''}"
@@ -500,16 +559,17 @@ export class UIController {
           <span>${sc.shortTitle}</span>
         </button>
       `
-    ).join('');
+      )
+      .join('');
 
     const toolbarHtml = `
       <div class="activity-toolbar">
         <span class="impact-badge ${isNegative ? 'is-negative' : 'is-positive'}">
           ${scenario.impactLabel}
         </span>
-        <div class="gender-switch" role="group" aria-label="Karakter seçimi">
-          <button type="button" class="gender-btn ${this.characterGender === 'female' ? 'is-active' : ''}" data-gender="female">Kız</button>
-          <button type="button" class="gender-btn ${this.characterGender === 'male' ? 'is-active' : ''}" data-gender="male">Erkek</button>
+        <div class="gender-switch" role="group" aria-label="${i18n.t('genderAria')}">
+          <button type="button" class="gender-btn ${this.characterGender === 'female' ? 'is-active' : ''}" data-gender="female">${i18n.t('genderFemale')}</button>
+          <button type="button" class="gender-btn ${this.characterGender === 'male' ? 'is-active' : ''}" data-gender="male">${i18n.t('genderMale')}</button>
         </div>
       </div>
     `;
@@ -519,15 +579,15 @@ export class UIController {
         <div class="audio-card">
           <div class="audio-header">
             <div>
-              <div class="audio-label">Canlı Web Audio · 72 BPM</div>
-              <div class="audio-sub">Metroda müzik ritmi hem karaktere hem beyne yansır</div>
+              <div class="audio-label">${i18n.t('audioLabel')}</div>
+              <div class="audio-sub">${i18n.t('audioSub')}</div>
             </div>
             <div class="audio-controls">
               <button type="button" class="btn-chip ${this.sound.isPlaying ? 'is-playing' : ''}" data-audio-toggle>
-                ${this.sound.isPlaying ? 'Duraklat' : 'Müziği Başlat'}
+                ${i18n.t(this.sound.isPlaying ? 'audioPause' : 'audioStart')}
               </button>
               <button type="button" class="btn-chip btn-chip-subtle ${this.sound.isMuted ? 'is-muted' : ''}" data-audio-mute>
-                ${this.sound.isMuted ? 'Sesi Aç' : 'Sessize Al'}
+                ${i18n.t(this.sound.isMuted ? 'audioUnmute' : 'audioMute')}
               </button>
             </div>
           </div>
@@ -540,7 +600,7 @@ export class UIController {
 
     const timelineHtml = scenario.steps
       .map((st, idx) => {
-        const lobe = LOBES_DATA[st.region];
+        const lobe = lobes[st.region];
         const isCurrent = inBrain && idx === this.scenarioStepIndex;
         const isPast = inBrain && idx < this.scenarioStepIndex;
         return `
@@ -567,14 +627,14 @@ export class UIController {
             <div class="breath-ring" id="breath-ring"></div>
             <div class="breath-center">
               <span class="breath-phase" id="breath-phase">4 · 4 · 6</span>
-              <span class="breath-counter" id="breath-counter">Hazır</span>
+              <span class="breath-counter" id="breath-counter">${i18n.t('breathReady')}</span>
             </div>
           </div>
           <div class="breath-info">
-            <div class="breath-title">Zihni Sıfırla (4-4-6 Nefes)</div>
-            <p class="breath-desc">Reels yorgunluğundan sonra Prefrontal korteksi nasıl dengeleyeceğini canlı dene.</p>
+            <div class="breath-title">${i18n.t('breathTitle')}</div>
+            <p class="breath-desc">${i18n.t('breathDesc')}</p>
             <button type="button" class="btn btn-primary btn-sm" data-breath-toggle>
-              ${this.breathingActive ? 'Durdur' : 'Zihni Dinlendir'}
+              ${i18n.t(this.breathingActive ? 'breathStop' : 'breathStart')}
             </button>
           </div>
         </div>
@@ -586,7 +646,7 @@ export class UIController {
         <div class="activity-stage-box ${isNegative ? 'is-negative' : ''}">
           <p class="activity-caption">${scenario.activityCaption}</p>
           <button type="button" class="btn btn-primary btn-dive ${isNegative ? 'is-negative' : ''}" data-dive-in>
-            Beynin İçine Gir ve Etkiyi İzle →
+            ${i18n.t('diveInBtn')}
           </button>
         </div>
 
@@ -596,8 +656,8 @@ export class UIController {
       `
       : `
         <div class="back-to-activity-bar">
-          <span>Beynin İçindeki Canlı Etki</span>
-          <button type="button" class="btn-link" data-dive-out>← Aktiviteye Dön</button>
+          <span>${i18n.t('inBrainBarTitle')}</span>
+          <button type="button" class="btn-link" data-dive-out>${i18n.t('backToActivity')}</button>
         </div>
 
         <div class="timeline-list">
@@ -611,18 +671,18 @@ export class UIController {
           <p class="step-detail-text">${step.text}</p>
           <div class="step-nav-mini">
             <button type="button" class="btn-link" data-step-prev>
-              ${this.scenarioStepIndex === 0 ? '← Aktiviteye Dön' : '← Önceki Aşama'}
+              ${this.scenarioStepIndex === 0 ? i18n.t('backToActivity') : i18n.t('prevStep')}
             </button>
             <button type="button" class="btn-link" data-step-next ${
               this.scenarioStepIndex >= scenario.steps.length - 1 ? 'disabled' : ''
-            }>Sonraki Aşama →</button>
+            }>${i18n.t('nextStep')}</button>
           </div>
         </div>
       `;
 
     this.panelContent.innerHTML = `
       <div class="panel-stage animate-enter">
-        <div class="scenario-tabs" role="tablist" aria-label="Günlük hayat aktiviteleri">
+        <div class="scenario-tabs" role="tablist" aria-label="${i18n.t('scenariosNavAria')}">
           ${tabsHtml}
         </div>
 
@@ -722,7 +782,7 @@ export class UIController {
       }
       const btn = this.panelContent.querySelector('[data-breath-toggle]');
       const card = this.panelContent.querySelector('.breath-card');
-      if (btn) btn.textContent = this.breathingActive ? 'Durdur' : 'Zihni Dinlendir';
+      if (btn) btn.textContent = i18n.t(this.breathingActive ? 'breathStop' : 'breathStart');
       if (card) card.classList.toggle('is-running', this.breathingActive);
     });
   }
@@ -750,7 +810,7 @@ export class UIController {
     this.neuralPulse.setCalmFactor(0);
     if (this._breathRing) this._breathRing.style.transform = 'scale(0.76)';
     if (this._breathPhaseText) this._breathPhaseText.textContent = '4 · 4 · 6';
-    if (this._breathCounterText) this._breathCounterText.textContent = 'Hazır';
+    if (this._breathCounterText) this._breathCounterText.textContent = i18n.t('breathReady');
   }
 
   // =========================================================================
@@ -758,11 +818,12 @@ export class UIController {
   // =========================================================================
 
   _applyExploreLobe(lobeId, animateCamera = true) {
+    const lobes = this._getLobesData();
     this.selectedLobeId = lobeId;
-    const lobe = LOBES_DATA[lobeId];
+    const lobe = lobes[lobeId];
     if (!lobe) return;
 
-    this._setCanvasHint('Sürükleyerek döndür · Tekerlekle yakınlaş · Herhangi bir loba tıkla');
+    this._setCanvasHint(i18n.t('hintBrain'));
 
     const isDark = this.getTheme() === 'dark';
     const accent = isDark ? lobe.colorDark : lobe.colorLight;
@@ -782,7 +843,7 @@ export class UIController {
     this._renderActiveFlowPill([lobeId]);
 
     const chipsHtml = LOBES_ORDER.map((id) => {
-      const item = LOBES_DATA[id];
+      const item = lobes[id];
       const dotCol = isDark ? item.colorDark : item.colorLight;
       return `
         <button
@@ -791,7 +852,7 @@ export class UIController {
           data-lobe-select="${id}"
         >
           <span class="pill-dot" style="background:${dotCol}"></span>
-          <span>${item.name.replace(' (Beyincik)', '')}</span>
+          <span>${item.shortName || item.name}</span>
         </button>
       `;
     }).join('');
@@ -800,9 +861,9 @@ export class UIController {
 
     this.panelContent.innerHTML = `
       <div class="panel-stage animate-enter">
-        <div class="explore-hint">Modeli çevir veya doğrudan bir loba tıkla</div>
+        <div class="explore-hint">${i18n.t('exploreHint')}</div>
 
-        <div class="lobe-chips-grid" role="tablist" aria-label="Beyin bölgeleri">
+        <div class="lobe-chips-grid" role="tablist" aria-label="${i18n.t('exploreRegionsAria')}">
           ${chipsHtml}
         </div>
 
@@ -818,17 +879,17 @@ export class UIController {
         <p class="editorial-body">${lobe.summary}</p>
 
         <div class="detail-section">
-          <h3 class="detail-heading">Temel Görevleri</h3>
+          <h3 class="detail-heading">${i18n.t('exploreFunctionsHeading')}</h3>
           <ul class="detail-list">${functionsHtml}</ul>
         </div>
 
         <div class="detail-section">
-          <h3 class="detail-heading">Günlük Hayatta Nasıl Fark Edersin?</h3>
+          <h3 class="detail-heading">${i18n.t('exploreDailySignHeading')}</h3>
           <p class="detail-para">${lobe.dailySign}</p>
         </div>
 
         <div class="tip-callout">
-          <div class="tip-title">Bu Bölgeyi Nasıl Desteklersin?</div>
+          <div class="tip-title">${i18n.t('exploreTipHeading')}</div>
           <p class="tip-body">${lobe.dailyTip}</p>
         </div>
       </div>
@@ -843,16 +904,17 @@ export class UIController {
 
   refreshThemeColors() {
     const isDark = this.getTheme() === 'dark';
+    const lobes = this._getLobesData();
 
     if (this.mode === 'explore') {
       this.panelContent.querySelectorAll('[data-lobe-select]').forEach((btn) => {
-        const item = LOBES_DATA[btn.dataset.lobeSelect];
+        const item = lobes[btn.dataset.lobeSelect];
         const dot = btn.querySelector('.pill-dot');
         if (item && dot) {
           dot.style.background = isDark ? item.colorDark : item.colorLight;
         }
       });
-      const activeLobe = LOBES_DATA[this.selectedLobeId];
+      const activeLobe = lobes[this.selectedLobeId];
       const badgeDot = this.panelContent.querySelector('.lobe-badge .pill-dot');
       if (activeLobe && badgeDot) {
         badgeDot.style.background = isDark ? activeLobe.colorDark : activeLobe.colorLight;
@@ -863,7 +925,7 @@ export class UIController {
         this._getCurrentScenario().steps[this.scenarioStepIndex].activeRegions
       );
     } else if (this.mode === 'intro') {
-      this._renderActiveFlowPill(BRAIN_INTRO_STEPS[this.introIndex].highlightRegions);
+      this._renderActiveFlowPill(this._getIntroSteps()[this.introIndex].highlightRegions);
     }
   }
 
@@ -906,15 +968,16 @@ export class UIController {
     }
 
     const isDark = this.getTheme() === 'dark';
+    const lobes = this._getLobesData();
     const items = regionIds
       .map((id) => {
-        const lobe = LOBES_DATA[id];
+        const lobe = lobes[id];
         if (!lobe) return '';
         const col = isDark ? lobe.colorDark : lobe.colorLight;
         return `
           <span class="flow-chip">
             <span class="pill-dot" style="background:${col}"></span>
-            <span>${lobe.name.replace(' (Beyincik)', '')}</span>
+            <span>${lobe.shortName || lobe.name}</span>
           </span>
         `;
       })
@@ -943,15 +1006,15 @@ export class UIController {
       let norm = 0;
 
       if (t < 4) {
-        phaseLabel = 'Nefes Al';
+        phaseLabel = i18n.t('breathInhale');
         remaining = Math.ceil(4 - t);
         norm = t / 4;
       } else if (t < 8) {
-        phaseLabel = 'Tut';
+        phaseLabel = i18n.t('breathHold');
         remaining = Math.ceil(8 - t);
         norm = 1;
       } else {
-        phaseLabel = 'Yavaşça Ver';
+        phaseLabel = i18n.t('breathExhale');
         remaining = Math.ceil(14 - t);
         norm = 1 - (t - 8) / 6;
       }
@@ -961,7 +1024,9 @@ export class UIController {
         this._breathRing.style.transform = `scale(${(0.72 + eased * 0.36).toFixed(3)})`;
       }
       if (this._breathPhaseText) this._breathPhaseText.textContent = phaseLabel;
-      if (this._breathCounterText) this._breathCounterText.textContent = `${remaining} sn`;
+      if (this._breathCounterText) {
+        this._breathCounterText.textContent = `${remaining} ${i18n.t('breathSecUnit')}`;
+      }
 
       this.brainModel.setBreathScaleOffset(eased * 0.036);
       this.neuralPulse.setCalmFactor(0.85);

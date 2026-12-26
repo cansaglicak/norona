@@ -5,7 +5,8 @@
  * imleci zarifçe takip eden anatomik bilgi etiketi.
  */
 
-import { LOBES_DATA } from '../data/lobesData.js?v=v15';
+import { getLobesData } from '../data/lobesData.js?v=v23';
+import { i18n } from '../i18n/i18n.js?v=v23';
 
 export class BrainTooltip {
   constructor(element) {
@@ -15,17 +16,23 @@ export class BrainTooltip {
     this.roleEl = element.querySelector('.tooltip-role');
     this.visible = false;
     this.currentRegion = null;
+
+    i18n.onChange(() => {
+      this.currentRegion = null;
+    });
   }
 
   show(regionId, clientX, clientY, theme = 'dark') {
-    const info = LOBES_DATA[regionId];
+    const lobes = getLobesData(i18n.getLang());
+    const info = lobes[regionId];
     if (!info) {
       this.hide();
       return;
     }
 
-    if (this.currentRegion !== regionId) {
-      this.currentRegion = regionId;
+    const cacheKey = `${i18n.getLang()}_${regionId}_${theme}`;
+    if (this.currentRegion !== cacheKey) {
+      this.currentRegion = cacheKey;
       this.nameEl.textContent = info.name;
       this.roleEl.textContent = info.roleTag;
       this.dotEl.style.backgroundColor =

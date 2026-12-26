@@ -20,7 +20,7 @@
   <!-- Düzenli Modüler Stil Dosyaları -->
   <link rel="stylesheet" href="./css/theme.css" />
   <link rel="stylesheet" href="./css/layout.css?v=opt1" />
-  <link rel="stylesheet" href="./css/components.css?v=opt1" />
+  <link rel="stylesheet" href="./css/components.css?v=v23" />
 
   <!-- Yerel, Çevrimdışı Çalışabilen Three.js Import Map -->
   <script type="importmap">
@@ -39,11 +39,11 @@
     <div class="loader-bar-track">
       <div class="loader-bar-fill" id="loader-progress-bar"></div>
     </div>
-    <div class="loader-status" id="loader-status">Sahne hazırlanıyor...</div>
+    <div class="loader-status" id="loader-status" data-i18n="loaderPreparing">Sahne hazırlanıyor...</div>
   </div>
 
   <!-- Tam Ekran 3D WebGL Tuvali -->
-  <canvas id="brain-canvas" aria-label="Etkileşimli 3 boyutlu insan beyni modeli"></canvas>
+  <canvas id="brain-canvas" data-i18n-aria="canvasAria" aria-label="Etkileşimli 3 boyutlu insan beyni modeli"></canvas>
 
   <!-- Beyne Dalış Sıfır-Takılmalı GPU Geçiş Örtüsü -->
   <div class="dive-transition-veil" id="dive-transition-veil" aria-hidden="true"></div>
@@ -53,22 +53,27 @@
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-title">NÖRONA</span>
-      <span class="brand-sub">İnsan Beyni Atlası</span>
+      <span class="brand-sub" data-i18n="brandSub">İnsan Beyni Atlası</span>
     </div>
 
-    <nav class="mode-nav" role="tablist" aria-label="Uygulama bölümleri">
-      <button type="button" class="mode-btn is-active" data-mode-btn="intro" role="tab" aria-selected="true">
+    <nav class="mode-nav" role="tablist" data-i18n-aria="navAria" aria-label="Uygulama bölümleri">
+      <button type="button" class="mode-btn is-active" data-mode-btn="intro" data-i18n="navIntro" role="tab" aria-selected="true">
         Beyin Nedir?
       </button>
-      <button type="button" class="mode-btn" data-mode-btn="scenarios" role="tab" aria-selected="false">
+      <button type="button" class="mode-btn" data-mode-btn="scenarios" data-i18n="navScenarios" role="tab" aria-selected="false">
         Günlük Hayat
       </button>
-      <button type="button" class="mode-btn" data-mode-btn="explore" role="tab" aria-selected="false">
+      <button type="button" class="mode-btn" data-mode-btn="explore" data-i18n="navExplore" role="tab" aria-selected="false">
         Lobları Keşfet
       </button>
     </nav>
 
     <div class="topbar-actions">
+      <div class="lang-switch" role="group" data-i18n-aria="langSwitchAria" aria-label="Dil seçimi">
+        <button type="button" class="lang-btn is-active" data-lang-btn="tr" aria-pressed="true">TR</button>
+        <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="false">EN</button>
+      </div>
+
       <button type="button" class="theme-btn" id="btn-theme" data-mode="dark" aria-label="Açık atlas temasına geç">
         <!-- Güneş İkonu -->
         <svg class="theme-icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -85,13 +90,14 @@
   </header>
 
   <!-- Sağ Editoryal Bilgi ve Etkileşim Paneli -->
-  <aside class="side-panel" id="side-panel" aria-label="Bilgi paneli">
+  <aside class="side-panel" id="side-panel" data-i18n-aria="panelAria" aria-label="Bilgi paneli">
     <button
       type="button"
       class="panel-mobile-handle"
       id="btn-panel-toggle"
       aria-expanded="true"
       aria-controls="panel-content"
+      data-i18n="panelHandle"
     >
       Bilgi Paneli
     </button>
@@ -104,46 +110,46 @@
   <!-- Aktivite Dioramasında Karakterin Beynine Dalış Düğmesi -->
   <button type="button" class="dive-floating-cta" id="btn-dive-floating" hidden>
     <span class="dive-pulse-dot" aria-hidden="true"></span>
-    <span class="dive-cta-label">Beynin İçine Gir →</span>
+    <span class="dive-cta-label" data-i18n="diveFloatingCta">Beynin İçine Gir →</span>
   </button>
 
   <!-- Sol Alt 3D Sahne Kontrol Çubuğu -->
   <div class="canvas-hud">
     <div class="hud-bar">
-      <button type="button" class="hud-btn" id="btn-xray" aria-pressed="false" title="İç limbik sistemi görmek için dış korteksi şeffaflaştır">
+      <button type="button" class="hud-btn" id="btn-xray" aria-pressed="false" data-i18n-title="hudXrayTitle" title="İç limbik sistemi görmek için dış korteksi şeffaflaştır">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
           <circle cx="12" cy="12" r="3"></circle>
         </svg>
-        <span>İç Yapı</span>
+        <span data-i18n="hudXray">İç Yapı</span>
       </button>
 
-      <button type="button" class="hud-btn" id="btn-rotate" aria-pressed="false" title="Otomatik döndürmeyi aç veya kapat">
+      <button type="button" class="hud-btn" id="btn-rotate" aria-pressed="false" data-i18n-title="hudRotateTitle" title="Otomatik döndürmeyi aç veya kapat">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
           <path d="M21 3v6h-6"></path>
         </svg>
-        <span>Döndür</span>
+        <span data-i18n="hudRotate">Döndür</span>
       </button>
 
-      <button type="button" class="hud-btn" id="btn-reset" title="Kamera açısını başlangıca al">
+      <button type="button" class="hud-btn" id="btn-reset" data-i18n-title="hudResetTitle" title="Kamera açısını başlangıca al">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
         </svg>
-        <span>Sıfırla</span>
+        <span data-i18n="hudReset">Sıfırla</span>
       </button>
 
-      <button type="button" class="hud-btn" id="btn-quick-mute" hidden title="Sesi aç veya kapat">
+      <button type="button" class="hud-btn" id="btn-quick-mute" hidden data-i18n-title="hudSoundTitle" title="Sesi aç veya kapat">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
           <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
           <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
         </svg>
-        <span>Ses Açık</span>
+        <span data-i18n="hudSoundOn">Ses Açık</span>
       </button>
     </div>
-    <div class="canvas-hint">Sürükleyerek döndür · Tekerlekle yakınlaş · Herhangi bir loba tıkla</div>
+    <div class="canvas-hint" data-i18n="hintBrain">Sürükleyerek döndür · Tekerlekle yakınlaş · Herhangi bir loba tıkla</div>
   </div>
 
   <!-- 3D Model Üzerinde İmleç Takip Etiketi -->
@@ -156,6 +162,6 @@
   </div>
 
   <!-- Uygulama Ana Modülü -->
-  <script type="module" src="./js/main.js?v=v21"></script>
+  <script type="module" src="./js/main.js?v=v23"></script>
 </body>
 </html>
