@@ -107,17 +107,21 @@ norona/
 
 ## Kurulum ve Çalıştırma
 
-Proje ES Modules ve `.glb` 3B modeller kullandığı için dosyayı doğrudan çift tıklamak yerine yerel bir HTTP sunucusu üzerinden açın.
+Proje ES Modules ve `.glb` 3B modeller kullandığı için `index.html` dosyasını doğrudan çift tıklamak yerine yerel bir HTTP sunucusu (veya canlı demo linki) üzerinden açın.
 
-### Windows (Tek Tık)
+### 1. VS Code Live Server *(Python gerektirmez — Önerilen)*
+1. Proje klasörünü **VS Code** ile açın.
+2. **Live Server** eklentisi kuruluysa sağ alttaki **Go Live** düğmesine (veya `index.html` dosyasına sağ tıklayıp **Open with Live Server**) tıklayın.
+
+### 2. Windows Tek Tık *(Python kuruluysa)*
 1. Proje klasöründeki `baslat.bat` dosyasına çift tıklayın.
 2. Uygulama otomatik olarak `http://localhost:8080` adresinde açılır.
 
-### Terminal (macOS / Linux / Windows)
+### 3. Terminal *(macOS / Linux / Windows — Python kuruluysa)*
 ```bash
 python -m http.server 8080
 ```
-*(Windows’ta `python` yerine `py -m http.server 8080` kullanılabilir veya VS Code **Live Server** eklentisi ile `index.html` başlatılabilir.)*
+*(Windows’ta `python` yerine `py -m http.server 8080` veya Node.js kuruluysa `npx serve .` kullanılabilir.)*
 
 ---
 
