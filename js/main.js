@@ -8,16 +8,16 @@
  */
 
 import * as THREE from 'three';
-import { SceneManager } from './scene/sceneManager.js?v=v2';
-import { CameraController } from './scene/cameraController.js?v=v14';
-import { BrainModel } from './scene/brainModel.js?v=v22';
+import { SceneManager } from './scene/sceneManager.js?v=v25';
+import { CameraController } from './scene/cameraController.js?v=v30';
+import { BrainModel } from './scene/brainModel.js?v=v29';
 import { NeuralPulseSystem } from './scene/neuralPulse.js?v=v20';
-import { ActivityDiorama } from './scene/activityDiorama.js?v=v17';
+import { ActivityDiorama } from './scene/activityDiorama.js?v=v28';
 import { DiveTransition } from './scene/diveTransition.js?v=v11';
 import { SoundEngine } from './audio/soundEngine.js?v=act3';
 import { ThemeManager } from './ui/themeManager.js?v=v23';
 import { BrainTooltip } from './ui/tooltip.js?v=v23';
-import { UIController } from './ui/uiController.js?v=v23';
+import { UIController } from './ui/uiController.js?v=v30';
 import { i18n } from './i18n/i18n.js?v=v23';
 
 async function bootstrap() {
@@ -54,8 +54,16 @@ async function bootstrap() {
 
   let uiController = null;
 
+  const syncMobileThemeColor = (theme) => {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0f1622' : '#d1dce9');
+    }
+  };
+
   // 2. Açık / Koyu Tema Yöneticisi
   const themeManager = new ThemeManager(themeBtn, (theme) => {
+    syncMobileThemeColor(theme);
     sceneManager.setTheme(theme);
     brainModel.setTheme(theme);
     neuralPulse.setTheme(theme);
@@ -64,6 +72,7 @@ async function bootstrap() {
   });
 
   const initialTheme = themeManager.getTheme();
+  syncMobileThemeColor(initialTheme);
   sceneManager.setTheme(initialTheme);
   neuralPulse.setTheme(initialTheme);
   activityDiorama.setTheme(initialTheme);
@@ -196,8 +205,9 @@ function setupPointerInteractions({
       return;
     }
 
-    if (e.buttons > 0) {
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) {
+    if (e.buttons > 0 || e.pointerType === 'touch') {
+      const dragSlop = e.pointerType === 'touch' ? 12 : 6;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > dragSlop) {
         isDragging = true;
         tooltip.hide();
         canvas.style.cursor = 'grabbing';
@@ -254,8 +264,9 @@ function setupPointerInteractions({
     canvas.style.cursor = hoveredRegion || hoveringHead ? 'pointer' : 'grab';
     if (isDragging) return;
 
+    const tapSlop = e.pointerType === 'touch' ? 12 : 6;
     const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
-    if (dist <= 6) {
+    if (dist <= tapSlop) {
       if (uiController.isViewingActivityDiorama()) {
         if (pickCharacterHead(e)) {
           tooltip.hide();

@@ -173,9 +173,28 @@ export class UIController {
     }
 
     if (this.btnPanelToggle && this.sidePanel) {
-      this.btnPanelToggle.addEventListener('click', () => {
-        const collapsed = this.sidePanel.classList.toggle('is-collapsed');
+      const setCollapsed = (collapsed) => {
+        this.sidePanel.classList.toggle('is-collapsed', collapsed);
         this.btnPanelToggle.setAttribute('aria-expanded', String(!collapsed));
+        this.camera.setMobileDrawerCollapsed?.(collapsed);
+      };
+
+      this.btnPanelToggle.addEventListener('click', () => {
+        const nextCollapsed = !this.sidePanel.classList.contains('is-collapsed');
+        setCollapsed(nextCollapsed);
+      });
+
+      // Mobilde tutamacı aşağı/yukarı kaydırarak çekmeceyi kapatıp açma desteği
+      let swipeStartY = null;
+      this.btnPanelToggle.addEventListener('pointerdown', (e) => {
+        swipeStartY = e.clientY;
+      });
+      this.btnPanelToggle.addEventListener('pointerup', (e) => {
+        if (swipeStartY === null) return;
+        const dy = e.clientY - swipeStartY;
+        swipeStartY = null;
+        if (dy > 26) setCollapsed(true);
+        else if (dy < -26) setCollapsed(false);
       });
     }
 

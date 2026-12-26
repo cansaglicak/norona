@@ -51,6 +51,51 @@ export function buildMetroScene() {
   const bldgTex5 = createScaledApartmentFacadeTexture(7, '#323040', 5);
   const bldgTex3 = createScaledApartmentFacadeTexture(9, '#252A38', 3);
 
+  // Gerçekçi akşam şehir ufku sisi (sıfır shader yeniden derleme, 100% opak — uzak binalar yumuşakça sise karışır!)
+  const HORIZON_MIST_SRGB = new THREE.Vector3(0x14 / 255, 0x1b / 255, 0x29 / 255);
+  function applyHorizonFade(mat) {
+    if (!mat || mat.userData._metroHorizonFade) return mat;
+    mat.userData._metroHorizonFade = true;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uHorizonCol = { value: HORIZON_MIST_SRGB };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMetroWPos;')
+        .replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\nvMetroWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMetroWPos;\nuniform vec3 uHorizonCol;')
+        .replace(
+          '#include <dithering_fragment>',
+          `
+          float mfX = smoothstep(22.0, 42.5, abs(vMetroWPos.x));
+          float mfZ = smoothstep(22.0, 44.0, abs(vMetroWPos.z));
+          float mFog = clamp(max(mfX, mfZ), 0.0, 1.0);
+          mFog = mFog * mFog * (3.0 - 2.0 * mFog);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizonCol, mFog);
+          #include <dithering_fragment>
+          `
+        );
+    };
+    mat.customProgramCacheKey = () => `${mat.type}_metro_horizon_v28`;
+    return mat;
+  }
+
+  function applyHorizonFadeToSubtree(root) {
+    const seen = new Set();
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((m) => {
+        if (m && !seen.has(m)) {
+          seen.add(m);
+          applyHorizonFade(m);
+        }
+      });
+    });
+  }
+
   const floorMat = createPhysicalMat('#FFFFFF', 0.78, 0.05, { map: floorTex });
   const yellowStripMat = createPhysicalMat('#E4B44B', 0.62, 0.04);
   const wallMat = createPhysicalMat('#DDD8CF', 0.56, 0.10);
@@ -145,7 +190,7 @@ export function buildMetroScene() {
   ];
   const GANGWAYS = [-8.00, -3.40, 3.40, 8.00];
 
-  // --- 1. 360° ŞEHİR GECE GÖKYÜZÜ KUBBESİ ---
+  // --- 1. 360° ŞEHİR GECE GÖKYÜZÜ KUBBESİ + YUMUŞAK UFUK SİSİ BANDI ---
   const skyDome = new THREE.Mesh(
     new THREE.SphereGeometry(68, 36, 20),
     new THREE.MeshBasicMaterial({
@@ -158,6 +203,32 @@ export function buildMetroScene() {
   skyDome.renderOrder = -10;
   group.add(skyDome);
 
+  // Ufuk hizasında binaların eridiği akşam sisi halkası (üstte gökyüzüne yumuşakça açılır)
+  const mistCanvas = document.createElement('canvas');
+  mistCanvas.width = 4;
+  mistCanvas.height = 128;
+  const mctx = mistCanvas.getContext('2d');
+  const mGrad = mctx.createLinearGradient(0, 0, 0, 128);
+  mGrad.addColorStop(0.0, 'rgba(20, 27, 41, 0.0)');
+  mGrad.addColorStop(0.32, 'rgba(20, 27, 41, 0.45)');
+  mGrad.addColorStop(0.55, 'rgba(20, 27, 41, 1.0)');
+  mGrad.addColorStop(1.0, 'rgba(20, 27, 41, 1.0)');
+  mctx.fillStyle = mGrad;
+  mctx.fillRect(0, 0, 4, 128);
+  const mistTex = new THREE.CanvasTexture(mistCanvas);
+  const horizonMistRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(52, 52, 42, 36, 1, true),
+    new THREE.MeshBasicMaterial({
+      map: mistTex,
+      transparent: true,
+      side: THREE.BackSide,
+      depthWrite: false
+    })
+  );
+  horizonMistRing.position.set(0, 12, 0);
+  horizonMistRing.renderOrder = -9;
+  group.add(horizonMistRing);
+
   // --- 2. SABİT SÜREKLİ HAT BİLEŞENLERİ (Şehir Zemini, Paralel Bulvarlar, Raylar, Viyadük Tabliyesi) ---
   const TILE_LEN = 22.0;
   const TILE_COUNT = 5;
@@ -167,7 +238,7 @@ export function buildMetroScene() {
 
   const cityGround = new THREE.Mesh(
     new THREE.CircleGeometry(65, 44),
-    createPhysicalMat('#1A1E28', 0.94, 0.0)
+    applyHorizonFade(createPhysicalMat('#1A1E28', 0.94, 0.0))
   );
   cityGround.rotation.x = -Math.PI / 2;
   cityGround.position.set(0, STREET_Y, 0);
@@ -177,7 +248,7 @@ export function buildMetroScene() {
   const parallelRoadTex = roadTex.clone();
   parallelRoadTex.repeat.set(18, 1);
   parallelRoadTex.needsUpdate = true;
-  const parallelRoadMat = createPhysicalMat('#FFFFFF', 0.86, 0.04, { map: parallelRoadTex });
+  const parallelRoadMat = applyHorizonFade(createPhysicalMat('#FFFFFF', 0.86, 0.04, { map: parallelRoadTex }));
   [-6.8, 6.8].forEach((rz) => {
     const ave = new THREE.Mesh(new THREE.PlaneGeometry(TRACK_LEN, 5.2), parallelRoadMat);
     ave.rotation.x = -Math.PI / 2;
@@ -186,16 +257,19 @@ export function buildMetroScene() {
   });
 
   // Sürekli viyadük tabliyesi, balast, ikiz çelik raylar ve katener teli
-  const viaductDeck = new THREE.Mesh(new THREE.BoxGeometry(TRACK_LEN, 0.44, 4.6), concreteMat);
+  const viaductDeck = new THREE.Mesh(new THREE.BoxGeometry(TRACK_LEN, 0.44, 4.6), applyHorizonFade(concreteMat));
   viaductDeck.position.set(0, TRACK_Y - 0.30, 0);
   group.add(viaductDeck);
 
   const ballastBed = new THREE.Mesh(
     new THREE.BoxGeometry(TRACK_LEN, 0.11, 2.75),
-    createPhysicalMat('#FFFFFF', 0.92, 0.02, { map: ballastTex })
+    applyHorizonFade(createPhysicalMat('#FFFFFF', 0.92, 0.02, { map: ballastTex }))
   );
   ballastBed.position.set(0, TRACK_Y - 0.055, 0);
   group.add(ballastBed);
+
+  applyHorizonFade(railSteelMat);
+  applyHorizonFade(concreteDarkMat);
 
   [-0.72, 0.72].forEach((rz) => {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(TRACK_LEN, 0.085, 0.075), railSteelMat);
@@ -428,6 +502,7 @@ export function buildMetroScene() {
       });
     });
 
+    applyHorizonFadeToSubtree(tile);
     group.add(tile);
     worldTiles.push(tile);
   }
@@ -448,6 +523,7 @@ export function buildMetroScene() {
     { x: 36, z: -5.5, worldVx: 3.8, col: '#E6B830' }
   ].forEach((pc) => {
     const car = buildStreetCar(pc.col);
+    applyHorizonFadeToSubtree(car);
     car.position.set(pc.x, STREET_Y + 0.06, pc.z);
     car.rotation.y = pc.worldVx > 0 ? Math.PI / 2 : -Math.PI / 2;
     group.add(car);
@@ -506,11 +582,12 @@ export function buildMetroScene() {
   });
 
   GANGWAYS.forEach((gx) => {
-    const gangFloor = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.12, 1.88), darkMetalMat);
-    gangFloor.position.set(gx, -0.06, 0);
+    // Vagon tabanının 4mm altından geçerek sıfır boşluk & sıfır Z-fighting sağlayan körük tabanı
+    const gangFloor = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.12, 1.92), darkMetalMat);
+    gangFloor.position.set(gx, -0.064, 0);
     group.add(gangFloor);
     const turntable = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.014, 18), steelMat);
-    turntable.position.set(gx, 0.008, 0);
+    turntable.position.set(gx, 0.009, 0);
     group.add(turntable);
   });
 
@@ -634,16 +711,25 @@ export function buildMetroScene() {
     });
 
     GANGWAYS.forEach((gx) => {
-      const zGang = zSign * 0.94;
-      [-0.30, 0.30].forEach((dx) => {
-        const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.08, CABIN_H, halfD - 0.90), wallMat);
-        cheek.position.set(gx + dx, CABIN_H / 2, zSign * (0.94 + (halfD - 0.90) * 0.5));
+      // Vagon uç yanakları: yan duvar (z>=1.34), taban (y=0) ve tavanla (y=CABIN_H) asla çakışmaz (0 Z-fighting!)
+      const cheekDepth = halfD - 0.928;
+      [-0.325, 0.325].forEach((dx) => {
+        const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.05, CABIN_H - 0.03, cheekDepth), wallMat);
+        cheek.position.set(gx + dx, CABIN_H / 2, zSign * (0.92 + cheekDepth * 0.5));
         wallGroup.add(cheek);
       });
+      // Tam kapalı iç körük duvarı (aralardan dışarısı kesinlikle görünmez!)
+      const solidBellowsSide = new THREE.Mesh(
+        new THREE.BoxGeometry(0.66, CABIN_H - 0.06, 0.045),
+        rubberMat
+      );
+      solidBellowsSide.position.set(gx, (CABIN_H - 0.06) * 0.5, zSign * 0.92);
+      wallGroup.add(solidBellowsSide);
+      // Dışa kabartmalı akordeon körük kıvrımları (iç gövdeyle temas etmeden net 3D derinlik!)
       for (let r = 0; r < 5; r++) {
         const rx = gx - 0.24 + r * 0.12;
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.075, CABIN_H - 0.10, 0.10), rubberMat);
-        rib.position.set(rx, (CABIN_H - 0.10) * 0.5, zGang);
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.078, CABIN_H - 0.08, 0.055), rubberMat);
+        rib.position.set(rx, (CABIN_H - 0.08) * 0.5, zSign * 0.972);
         wallGroup.add(rib);
       }
     });
@@ -804,7 +890,7 @@ export function buildMetroScene() {
   CARRIAGES.forEach((car, ci) => {
     const len = car.x1 - car.x0;
     const cx = (car.x0 + car.x1) * 0.5;
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(len + 0.14, 0.12, CABIN_D + 0.18), ceilingMat);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(len + 0.04, 0.12, CABIN_D + 0.18), ceilingMat);
     slab.position.set(cx, CABIN_H + 0.06, 0);
     ceilingGroup.add(slab);
     const hvac = new THREE.Mesh(new THREE.BoxGeometry(len * 0.44, 0.24, 1.52), exteriorBodyMat);
@@ -840,10 +926,15 @@ export function buildMetroScene() {
   });
 
   GANGWAYS.forEach((gx) => {
+    // Tam kapalı körük tavan gövdesi (aralardan ray/bina kesinlikle görünmez!)
+    const solidBellowsTop = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.05, 1.90), rubberMat);
+    solidBellowsTop.position.set(gx, CABIN_H - 0.075, 0);
+    ceilingGroup.add(solidBellowsTop);
+    // Üst akordeon körük kabartmaları
     for (let r = 0; r < 5; r++) {
       const rx = gx - 0.24 + r * 0.12;
-      const topRib = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.10, 1.98), rubberMat);
-      topRib.position.set(rx, CABIN_H - 0.05, 0);
+      const topRib = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.055, 1.98), rubberMat);
+      topRib.position.set(rx, CABIN_H - 0.022, 0);
       ceilingGroup.add(topRib);
     }
   });

@@ -984,9 +984,85 @@
 }
 
 @media (max-width: 767px) {
+  .theme-btn {
+    padding: 8px 10px;
+  }
+
+  .theme-label {
+    display: none;
+  }
+
+  .lang-switch {
+    padding: 3px;
+  }
+
+  .lang-btn {
+    padding: 4px 8px;
+    font-size: 0.68rem;
+  }
+
+  .hud-btn {
+    padding: 7px 10px;
+    font-size: 0.72rem;
+    gap: 5px;
+  }
+
+  .hud-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .editorial-title {
+    font-size: 1.38rem;
+    margin-bottom: 10px;
+  }
+
+  .editorial-title-sm {
+    font-size: 1.18rem;
+  }
+
+  .editorial-body,
+  .editorial-lead {
+    font-size: 0.83rem;
+    line-height: 1.52;
+  }
+
+  .stat-callout {
+    padding: 12px 14px;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .stat-number {
+    font-size: 1.32rem;
+  }
+
+  .btn {
+    padding: 10px 15px;
+    font-size: 0.82rem;
+  }
+
   .dive-floating-cta {
     left: 50%;
+    transform: translateX(-50%);
     bottom: auto;
-    top: 162px;
+    top: calc(150px + env(safe-area-inset-top, 0px));
+    padding: 8px 14px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+  }
+
+  .dive-floating-cta:hover {
+    transform: translateX(-50%) translateY(-1px);
+  }
+}
+
+@media (max-width: 400px) {
+  .hud-btn span {
+    display: none;
+  }
+
+  .hud-btn {
+    padding: 8px 11px;
   }
 }

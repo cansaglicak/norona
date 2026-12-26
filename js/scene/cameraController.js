@@ -50,6 +50,7 @@ export class CameraController {
     this._transition = null;
     this._userInteracting = false;
     this._externalControl = false;
+    this._mobileDrawerCollapsed = false;
 
     // Kullanıcı fareyle tuttuğu anda otomatik uçuşu bırak ki kontrolle kavga etmesin
     this.controls.addEventListener('start', () => {
@@ -64,22 +65,39 @@ export class CameraController {
     window.addEventListener('resize', () => this._applyFramingOffset());
   }
 
+  setMobileDrawerCollapsed(collapsed) {
+    const next = Boolean(collapsed);
+    if (this._mobileDrawerCollapsed === next) return;
+    this._mobileDrawerCollapsed = next;
+    this._applyFramingOffset();
+  }
+
   /**
    * Masaüstü ekranlarda sağda bilgi paneli durduğu için 3D beyni
-   * görsel olarak sol-merkeze dengeli yerleştirir (eksen merkezini bozmadan!).
+   * görsel olarak sol-merkeze dengeli yerleştirir; dikey telefon
+   * ekranlarında ise görüş açısını (FOV) otomatik genişletip beyni
+   * alt çekmecenin üstündeki görünür alana sığdırır.
    */
   _applyFramingOffset() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const aspect = w / Math.max(1, h);
+
     if (w >= 1024) {
+      this.camera.fov = 38;
       const shiftX = Math.round(w * 0.155);
       this.camera.setViewOffset(w, h, shiftX, 0, w, h);
     } else if (w >= 768) {
+      this.camera.fov = 40;
       const shiftX = Math.round(w * 0.1);
       this.camera.setViewOffset(w, h, shiftX, 0, w, h);
     } else {
-      // Mobilde alt çekmeceye yer açmak için beyni hafif yukarı kadrajla
-      const shiftY = Math.round(h * 0.11);
+      // Dikey telefon ekranlarında beynin sağdan/soldan kesilmemesi için
+      // dar en-boy oranında FOV'u akıllıca genişlet (38° -> en fazla 56°)
+      const portraitBoost = THREE.MathUtils.clamp((0.85 - aspect) * 42, 0, 18);
+      this.camera.fov = 38 + portraitBoost;
+      // Alt çekmece açıkken beyni üst %55'lik alana ortala, kapalıyken tam ekrana al
+      const shiftY = this._mobileDrawerCollapsed ? Math.round(h * 0.02) : Math.round(h * 0.15);
       this.camera.setViewOffset(w, h, 0, shiftY, w, h);
     }
     this.camera.updateProjectionMatrix();
@@ -96,16 +114,47 @@ export class CameraController {
   }
 
   flyTo(positionArr, targetArr = [0, 0, 0], duration = 1.1) {
+    const startPos = this.camera.position.clone();
     const endPos = new THREE.Vector3(...positionArr);
+    const startTarget = this.controls.target.clone();
     const endTarget = new THREE.Vector3(...targetArr);
 
+    const startOffset = startPos.clone().sub(startTarget);
+    const endOffset = endPos.clone().sub(endTarget);
+
+    // Küresel (orbital) koordinatlara çevir: uzak loba giderken beynin içinden
+    // düz çizgiyle kesmek yerine etrafından pürüzsüz bir yay çizerek süzülür!
+    const startSph = new THREE.Spherical().setFromVector3(startOffset);
+    const endSph = new THREE.Spherical().setFromVector3(endOffset);
+
+    // En kısa yatay dönüş açısını seç (-PI .. +PI)
+    let deltaTheta = endSph.theta - startSph.theta;
+    while (deltaTheta > Math.PI) deltaTheta -= Math.PI * 2;
+    while (deltaTheta < -Math.PI) deltaTheta += Math.PI * 2;
+
+    // Açısal mesafeye göre süreyi otomatik uyarla (uzak loblar ani dönmesin)
+    const startDir = startOffset.lengthSq() > 1e-6 ? startOffset.clone().normalize() : new THREE.Vector3(0, 0, 1);
+    const endDir = endOffset.lengthSq() > 1e-6 ? endOffset.clone().normalize() : new THREE.Vector3(0, 0, 1);
+    const angularDist = startDir.angleTo(endDir); // 0 .. PI
+    const angleFactor = angularDist / Math.PI; // 0 .. 1
+
+    const baseDuration = Math.max(0.35, duration);
+    const adaptiveDuration = baseDuration + angleFactor * 0.68;
+
     this._transition = {
-      startPos: this.camera.position.clone(),
-      endPos,
-      startTarget: this.controls.target.clone(),
+      startTarget,
       endTarget,
+      startRadius: startSph.radius,
+      endRadius: endSph.radius,
+      startPhi: startSph.phi,
+      endPhi: endSph.phi,
+      startTheta: startSph.theta,
+      deltaTheta,
+      arcLift: angleFactor * 0.28, // Büyük dönüşlerde hafif dışa açılan sinematik yay
       elapsed: 0,
-      duration: Math.max(0.25, duration)
+      duration: adaptiveDuration,
+      _tmpSph: new THREE.Spherical(),
+      _tmpOffset: new THREE.Vector3()
     };
   }
 
@@ -156,28 +205,39 @@ export class CameraController {
     if (this._externalControl) return;
 
     if (this._transition) {
-      this._transition.elapsed += delta;
-      const rawT = Math.min(this._transition.elapsed / this._transition.duration, 1);
-      // Cubic ease-in-out — sinematik yumuşak yavaşlama
-      const t =
-        rawT < 0.5
-          ? 4 * rawT * rawT * rawT
-          : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+      const tr = this._transition;
+      tr.elapsed += Math.min(delta, 0.1);
+      const rawT = Math.min(tr.elapsed / tr.duration, 1);
 
-      this.camera.position.lerpVectors(
-        this._transition.startPos,
-        this._transition.endPos,
-        t
+      // Quintic smootherstep (başlangıçta ve varışta sıfır ivme sıçraması — ipeksi yumuşaklık)
+      const t = rawT * rawT * rawT * (rawT * (rawT * 6 - 15) + 10);
+
+      this.controls.target.lerpVectors(tr.startTarget, tr.endTarget, t);
+
+      const radius =
+        THREE.MathUtils.lerp(tr.startRadius, tr.endRadius, t) +
+        Math.sin(t * Math.PI) * tr.arcLift;
+      const phi = THREE.MathUtils.clamp(
+        THREE.MathUtils.lerp(tr.startPhi, tr.endPhi, t),
+        0.08,
+        Math.PI - 0.08
       );
-      this.controls.target.lerpVectors(
-        this._transition.startTarget,
-        this._transition.endTarget,
-        t
-      );
+      const theta = tr.startTheta + tr.deltaTheta * t;
+
+      tr._tmpSph.set(radius, phi, theta);
+      tr._tmpOffset.setFromSpherical(tr._tmpSph);
+      this.camera.position.copy(this.controls.target).add(tr._tmpOffset);
+      this.camera.lookAt(this.controls.target);
 
       if (rawT >= 1) {
         this._transition = null;
+        // Damping birikimi olmadan OrbitControls'a temiz devir
+        const prevDamp = this.controls.enableDamping;
+        this.controls.enableDamping = false;
+        this.controls.update();
+        this.controls.enableDamping = prevDamp;
       }
+      return;
     }
 
     this.controls.update();

@@ -19,71 +19,71 @@
 }
 
 /* ============================================================
-   KOYU TEMA — Sinematik Bilim Müzesi (Sıcak Mürekkep & Kehribar)
+   KOYU TEMA — Derin Gece Laciverti & Yumuşak Buz Mavisi
    ============================================================ */
 [data-theme='dark'] {
-  --bg-radial-center: #1e1a17;
-  --bg-radial-mid: #131110;
-  --bg-radial-edge: #0b0a09;
+  --bg-radial-center: #162030;
+  --bg-radial-mid: #0f1622;
+  --bg-radial-edge: #080d15;
 
-  --surface-panel: rgba(23, 20, 18, 0.78);
-  --surface-elevated: rgba(34, 30, 27, 0.72);
-  --surface-subtle: rgba(244, 234, 222, 0.045);
-  --surface-hover: rgba(244, 234, 222, 0.09);
+  --surface-panel: rgba(16, 23, 35, 0.78);
+  --surface-elevated: rgba(24, 34, 50, 0.76);
+  --surface-subtle: rgba(210, 228, 250, 0.05);
+  --surface-hover: rgba(210, 228, 250, 0.095);
 
-  --border-hairline: rgba(245, 232, 218, 0.1);
-  --border-strong: rgba(245, 232, 218, 0.2);
+  --border-hairline: rgba(196, 220, 248, 0.11);
+  --border-strong: rgba(196, 220, 248, 0.22);
 
-  --text-primary: #f5eee6;
-  --text-secondary: #bfb4a8;
-  --text-muted: #8c8176;
+  --text-primary: #edf3fb;
+  --text-secondary: #aec0d6;
+  --text-muted: #7a8fa8;
 
-  --accent: #e58a5e;
-  --accent-soft: rgba(229, 138, 94, 0.16);
-  --accent-strong: #f0a177;
-  --accent-contrast: #17120f;
+  --accent: #6eb4e8;
+  --accent-soft: rgba(110, 180, 232, 0.16);
+  --accent-strong: #89c5f2;
+  --accent-contrast: #0b1420;
 
-  --sage: #64bca9;
-  --sage-soft: rgba(100, 188, 169, 0.16);
+  --sage: #5cc4b2;
+  --sage-soft: rgba(92, 196, 178, 0.16);
 
-  --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 245, 235, 0.06);
-  --shadow-pill: 0 10px 30px rgba(0, 0, 0, 0.36);
+  --shadow-panel: 0 24px 64px rgba(3, 7, 14, 0.56), inset 0 1px 0 rgba(210, 230, 255, 0.07);
+  --shadow-pill: 0 10px 30px rgba(3, 7, 14, 0.4);
 
-  --grain-opacity: 0.032;
+  --grain-opacity: 0.026;
 }
 
 /* ============================================================
-   AÇIK TEMA — Editoryal Bilim Atlası (Sıcak Parşömen & Mürekkep)
+   AÇIK TEMA — Yumuşak Sis Mavisi & Mat Kâğıt (Göz Yormayan)
    ============================================================ */
 [data-theme='light'] {
-  --bg-radial-center: #fbf8f1;
-  --bg-radial-mid: #f2ece0;
-  --bg-radial-edge: #e5dccb;
+  --bg-radial-center: #dde5ef;
+  --bg-radial-mid: #d1dce9;
+  --bg-radial-edge: #c2cfe0;
 
-  --surface-panel: rgba(253, 250, 244, 0.84);
-  --surface-elevated: rgba(255, 253, 249, 0.92);
-  --surface-subtle: rgba(38, 29, 22, 0.045);
-  --surface-hover: rgba(38, 29, 22, 0.085);
+  --surface-panel: rgba(232, 239, 247, 0.84);
+  --surface-elevated: rgba(240, 245, 251, 0.92);
+  --surface-subtle: rgba(24, 42, 66, 0.055);
+  --surface-hover: rgba(24, 42, 66, 0.1);
 
-  --border-hairline: rgba(42, 33, 26, 0.11);
-  --border-strong: rgba(42, 33, 26, 0.22);
+  --border-hairline: rgba(28, 50, 78, 0.13);
+  --border-strong: rgba(28, 50, 78, 0.24);
 
-  --text-primary: #201a16;
-  --text-secondary: #584e45;
-  --text-muted: #83776c;
+  --text-primary: #142030;
+  --text-secondary: #3b4f68;
+  --text-muted: #5d728c;
 
-  --accent: #c45736;
-  --accent-soft: rgba(196, 87, 54, 0.12);
-  --accent-strong: #a84224;
-  --accent-contrast: #fffaf5;
+  --accent: #2c6ea8;
+  --accent-soft: rgba(44, 110, 168, 0.13);
+  --accent-strong: #1f578a;
+  --accent-contrast: #f4f8fc;
 
-  --sage: #2e8c7d;
-  --sage-soft: rgba(46, 140, 125, 0.13);
+  --sage: #257e72;
+  --sage-soft: rgba(37, 126, 114, 0.14);
 
-  --shadow-panel: 0 22px 54px rgba(56, 42, 28, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  --shadow-pill: 0 8px 24px rgba(56, 42, 28, 0.09);
+  --shadow-panel: 0 22px 54px rgba(18, 36, 58, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --shadow-pill: 0 8px 24px rgba(18, 36, 58, 0.1);
 
-  --grain-opacity: 0.028;
+  --grain-opacity: 0.024;
 }
 
 *,

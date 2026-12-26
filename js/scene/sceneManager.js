@@ -309,45 +309,45 @@ export class SceneManager {
     const isDark = theme === 'dark';
 
     if (isDark) {
-      this.hemiLight.color.setHex(0xfff4e6);
-      this.hemiLight.groundColor.setHex(0x281e1a);
-      this.hemiLight.intensity = 0.95;
+      this.hemiLight.color.setHex(0xf4f8ff);
+      this.hemiLight.groundColor.setHex(0x162030);
+      this.hemiLight.intensity = 0.96;
 
-      this.keyLight.color.setHex(0xfff0dc);
+      this.keyLight.color.setHex(0xfff4eb);
       this.keyLight.intensity = 1.62;
 
-      this.rimLight.color.setHex(0xe5a270);
-      this.rimLight.intensity = 1.2;
+      this.rimLight.color.setHex(0x9bc8ee);
+      this.rimLight.intensity = 1.15;
 
-      this.fillLight.color.setHex(0x9ab4c8);
-      this.fillLight.intensity = 0.55;
+      this.fillLight.color.setHex(0x8fb5d8);
+      this.fillLight.intensity = 0.58;
 
       this.scene.environmentIntensity = 0.72;
       this.renderer.toneMappingExposure = 1.04;
 
-      this.particleMaterial.color.set('#E9B98A');
-      this.particleMaterial.opacity = 0.28;
+      this.particleMaterial.color.set('#9EC5E8');
+      this.particleMaterial.opacity = 0.24;
       this.particleMaterial.blending = THREE.AdditiveBlending;
     } else {
-      // Açık sıcak bilim atlası (kağıt/parşömen) ışıklandırması
-      this.hemiLight.color.setHex(0xffffff);
-      this.hemiLight.groundColor.setHex(0xcabca9);
-      this.hemiLight.intensity = 1.28;
+      // Yumuşak sis mavisi & mat kâğıt ışıklandırması
+      this.hemiLight.color.setHex(0xf7fbff);
+      this.hemiLight.groundColor.setHex(0xb8c8da);
+      this.hemiLight.intensity = 1.24;
 
-      this.keyLight.color.setHex(0xfffaf2);
+      this.keyLight.color.setHex(0xfff8f2);
       this.keyLight.intensity = 1.5;
 
-      this.rimLight.color.setHex(0xd48f62);
-      this.rimLight.intensity = 0.92;
+      this.rimLight.color.setHex(0x88b4dc);
+      this.rimLight.intensity = 0.9;
 
-      this.fillLight.color.setHex(0xc4d4e0);
+      this.fillLight.color.setHex(0xc4d8ec);
       this.fillLight.intensity = 0.65;
 
       this.scene.environmentIntensity = 0.65;
       this.renderer.toneMappingExposure = 1.0;
 
-      this.particleMaterial.color.set('#9E7F65');
-      this.particleMaterial.opacity = 0.22;
+      this.particleMaterial.color.set('#6C86A4');
+      this.particleMaterial.opacity = 0.2;
       this.particleMaterial.blending = THREE.NormalBlending;
     }
     this.particleMaterial.needsUpdate = true;

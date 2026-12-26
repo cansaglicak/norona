@@ -411,9 +411,11 @@ export class BrainModel {
           float fatigueFlicker = 0.72 + 0.28 * sin(uTime * 5.2 + vAnatPos.x * 6.0);
           effectiveTint = mix(effectiveTint, fatigueTint * fatigueFlicker, frontalFatigueMask * 0.85);
 
-          // Bölge etkinliği ve imleç vurgusu, anatomik taban rengini soldurmaz.
-          // Etkinlik parıltısı aşağıdaki emissive geçişinde korunur.
-          vec3 finalBase = tissueColor;
+          // Pasif loblar "Beyin Nedir?" ekranındaki canlı anatomik pembe rengini %100 korur;
+          // yalnızca aktif seçili lob kendi rengiyle net ve canlı biçimde öne çıkar (hem koyu hem açık temada!)
+          float activeTintAmt = activeMask * (uIsDark > 0.5 ? 0.52 : 0.62) * (1.0 - uTranslucent * 0.35);
+          vec3 finalBase = mix(tissueColor, mix(tissueColor, effectiveTint, 0.76), activeTintAmt);
+          finalBase = mix(finalBase, hoverTint, hoverMask * 0.22);
 
           // "İç Yapı" X-ray cam modunda da beynin doğal canlı rengini koruyup hafif mavimsi cam parıltısı ekle
           vec3 glassBase = mix(tissueColor * 0.85, vec3(0.48, 0.76, 0.98), 0.32);
@@ -498,12 +500,14 @@ export class BrainModel {
           float fatigueDim = 1.0 - lobeW[0] * uFatigue * 0.66;
           float calmSoft = 1.0 - uCalm * 0.22;
 
-          // Aktif lob üzerinde net, medikal kalitede kenar & yüzey ışıması
+          // Aktif lob üzerinde net, medikal kalitede kenar & yüzey ışıması (koyu + açık temada belirgin)
+          float themeGlowBoost = uIsDark > 0.5 ? 1.18 : 1.08;
           float baseGlow =
             activeMask *
-            (0.22 + 0.44 * fresnel) *
-            (0.54 + 0.46 * crevice) *
-            (0.70 + 0.52 * patternWave) *
+            (0.34 + 0.62 * fresnel) *
+            (0.56 + 0.44 * crevice) *
+            (0.76 + 0.48 * patternWave) *
+            themeGlowBoost *
             overloadPulse *
             audioBoost *
             fatigueDim;
@@ -511,15 +515,16 @@ export class BrainModel {
           float veinGlow =
             activeMask *
             sulcusGlow *
-            (0.56 + 0.26 * uFocused + 0.22 * uHarmonic) *
+            (0.76 + 0.28 * uFocused + 0.24 * uHarmonic) *
+            themeGlowBoost *
             calmSoft *
             overloadPulse *
             audioBoost *
             fatigueDim;
 
-          vec3 highlightCore = mix(effectiveTint, vec3(0.92, 0.97, 1.0), 0.52);
+          vec3 highlightCore = mix(effectiveTint, vec3(0.95, 0.98, 1.0), 0.36);
 
-          float hoverGlow = hoverMask * (0.10 + 0.20 * fresnel);
+          float hoverGlow = hoverMask * (0.14 + 0.26 * fresnel);
           float softRim = fresnel * (uIsDark > 0.5 ? 0.10 : 0.05) * (1.0 - uTranslucent);
           vec3 glassRimCol = mix(vec3(0.42, 0.80, 1.0), vec3(1.0, 0.44, 0.58), uOverload * 0.70);
 
@@ -533,7 +538,7 @@ export class BrainModel {
         );
     };
 
-    material.customProgramCacheKey = () => 'mri_pial_std_v22';
+    material.customProgramCacheKey = () => 'mri_pial_std_v29';
     return material;
   }
 
@@ -648,8 +653,10 @@ export class BrainModel {
 
           vec3 effectiveTint = mix(uAccentColor, uCalmColor, uCalm * 0.68);
 
-          // Bölge etkinliği temel dokuyu soluklaştırmaz; renkli vurgu parıltıda kalır.
-          diffuseColor.rgb = tissue;
+          // Pasifken %100 doğal anatomik renk korunur; aktifken lob rengiyle net biçimde parlar
+          float partTintAmt = uActive * (uIsDark > 0.5 ? 0.48 : 0.58);
+          diffuseColor.rgb = mix(tissue, mix(tissue, effectiveTint, 0.72), partTintAmt);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uAccentColor, uHover * 0.20);
           `
         )
         .replace(
@@ -687,17 +694,18 @@ export class BrainModel {
           // Serebellum folia kıvrımları ve Beyin Sapı lifleri boyunca zarif enerji dalgası
           float waveSpeed = mix(2.6, 1.5, uCalm);
           float wave = mix(0.68, 1.38, pow(max(0.0001, 0.5 + 0.5 * sin(vAnatPos.y * 9.5 - uTime * waveSpeed)), 2.2));
-          float foliaGlow = (1.0 - detail) * uIsCerebellum * 0.42 * wave;
+          float foliaGlow = (1.0 - detail) * uIsCerebellum * 0.56 * wave;
           float audioBoost = 1.0 + uAudio * 0.75;
+          float partGlowBoost = uIsDark > 0.5 ? 1.16 : 1.06;
 
-          totalEmissiveRadiance += effectiveTint * uActive * ((0.20 + 0.44 * fresnel) * wave + foliaGlow) * audioBoost;
-          totalEmissiveRadiance += uAccentColor * uHover * (0.10 + 0.22 * fresnel);
+          totalEmissiveRadiance += effectiveTint * uActive * ((0.32 + 0.60 * fresnel) * wave + foliaGlow) * partGlowBoost * audioBoost;
+          totalEmissiveRadiance += uAccentColor * uHover * (0.14 + 0.26 * fresnel);
           totalEmissiveRadiance += uRimColor * fresnel * (uIsDark > 0.5 ? 0.08 : 0.04);
           `
         );
     };
 
-    material.customProgramCacheKey = () => `mri_part_std_${regionId}_v22`;
+    material.customProgramCacheKey = () => `mri_part_std_${regionId}_v29`;
     return material;
   }
 
