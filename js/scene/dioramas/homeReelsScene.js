@@ -43,8 +43,52 @@ export function buildHomeReelsScene() {
   const brickTex = createUrbanBrickTexture();
   const roadTex = createAsphaltRoadTexture();
   const crossRoadTex = roadTex.clone();
-  crossRoadTex.repeat.set(9, 1);
+  crossRoadTex.repeat.set(17, 1);
   crossRoadTex.needsUpdate = true;
+
+  // Gerçekçi akşam şehir ufku sisi (sıfır shader yeniden derleme — uzak binalar sise yumuşakça erir!)
+  const HORIZON_MIST_SRGB = new THREE.Vector3(0x14 / 255, 0x1b / 255, 0x29 / 255);
+  function applyReelsHorizonFade(mat) {
+    if (!mat || mat.userData._reelsHorizonFade) return mat;
+    mat.userData._reelsHorizonFade = true;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uHorizonCol = { value: HORIZON_MIST_SRGB };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vReelsWPos;')
+        .replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\nvReelsWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vReelsWPos;\nuniform vec3 uHorizonCol;')
+        .replace(
+          '#include <dithering_fragment>',
+          `
+          float rDist = length(vReelsWPos.xz);
+          float rFog = smoothstep(26.0, 48.0, rDist);
+          rFog = rFog * rFog * (3.0 - 2.0 * rFog);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizonCol, rFog);
+          #include <dithering_fragment>
+          `
+        );
+    };
+    mat.customProgramCacheKey = () => `${mat.type}_reels_horizon_v31`;
+    return mat;
+  }
+
+  function applyHorizonFadeToSubtree(root) {
+    const seen = new Set();
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((m) => {
+        if (m && !seen.has(m)) {
+          seen.add(m);
+          applyReelsHorizonFade(m);
+        }
+      });
+    });
+  }
 
   const floorMat = createPhysicalMat('#A8988A', 0.62, 0.04, { map: woodTex });
   const wallMat = createPhysicalMat('#2D2A38', 0.86, 0.0);
@@ -76,75 +120,125 @@ export function buildHomeReelsScene() {
   const zCenter = (zMin + zMax) * 0.5; // +0.25
   const STREET_Y = -5.40; // Zemin katın 2 kat altı -> 3. kat şehir dairesi!
 
-  // --- 1. 360° YILDIZLI GECE GÖKYÜZÜ & 4 KENARLI DOLU ŞEHİR CADDE AĞI ---
+  // --- 1. 360° YILDIZLI GECE GÖKYÜZÜ + AKŞAM UFUK SİSİ + GENİŞ ŞEHİR CADDE AĞI ---
   const nightDome = new THREE.Mesh(
-    new THREE.SphereGeometry(44, 36, 20),
+    new THREE.SphereGeometry(68, 36, 20),
     new THREE.MeshBasicMaterial({
       map: nightSkyTex,
       side: THREE.BackSide,
       depthWrite: false
     })
   );
-  nightDome.position.set(0, 1.5, 0);
+  nightDome.position.set(0, 2.0, 0);
   nightDome.renderOrder = -10;
   group.add(nightDome);
 
+  // Ufuk hizasında binaların eridiği akşam sisi halkası (metrodaki gerçekçi derinlik hissi!)
+  const mistCanvas = document.createElement('canvas');
+  mistCanvas.width = 4;
+  mistCanvas.height = 128;
+  const mctx = mistCanvas.getContext('2d');
+  const mGrad = mctx.createLinearGradient(0, 0, 0, 128);
+  mGrad.addColorStop(0.0, 'rgba(20, 27, 41, 0.0)');
+  mGrad.addColorStop(0.32, 'rgba(20, 27, 41, 0.45)');
+  mGrad.addColorStop(0.55, 'rgba(20, 27, 41, 1.0)');
+  mGrad.addColorStop(1.0, 'rgba(20, 27, 41, 1.0)');
+  mctx.fillStyle = mGrad;
+  mctx.fillRect(0, 0, 4, 128);
+  const mistTex = new THREE.CanvasTexture(mistCanvas);
+  const horizonMistRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(54, 54, 44, 36, 1, true),
+    new THREE.MeshBasicMaterial({
+      map: mistTex,
+      transparent: true,
+      side: THREE.BackSide,
+      depthWrite: false
+    })
+  );
+  horizonMistRing.position.set(0, 12, 0);
+  horizonMistRing.renderOrder = -9;
+  group.add(horizonMistRing);
+
   const cityGround = new THREE.Mesh(
-    new THREE.CircleGeometry(42, 44),
-    createPhysicalMat('#141722', 0.94, 0.0)
+    new THREE.CircleGeometry(66, 48),
+    applyReelsHorizonFade(createPhysicalMat('#141722', 0.94, 0.0))
   );
   cityGround.rotation.x = -Math.PI / 2;
   cityGround.position.set(0, STREET_Y, 0);
   group.add(cityGround);
 
   // Ortak mahalle malzemeleri ve paylaşılan hafif geometriler (Intel UHD 630 dostu!)
-  const roadMat = createPhysicalMat('#FFFFFF', 0.86, 0.04, { map: crossRoadTex });
-  const asphaltDarkMat = createPhysicalMat('#232630', 0.90, 0.02);
-  const crosswalkMat = new THREE.MeshBasicMaterial({ color: '#D6D9E2' });
-  const swMat = createPhysicalMat('#2E323F', 0.88, 0.0);
-  const parkGrassMat = createPhysicalMat('#2A4A38', 0.90, 0.0);
-  const hedgeMat = createPhysicalMat('#244332', 0.88, 0.0);
-  const treeTrunkMat = createPhysicalMat('#4A382B', 0.90, 0.0);
-  const treeCrownMat = createPhysicalMat('#2A4E3A', 0.86, 0.0);
-  const benchWoodMat = createPhysicalMat('#74523B', 0.72, 0.02);
-  const shopGlowWarm = new THREE.MeshBasicMaterial({ color: '#FFE0A2' });
-  const shopGlowCafe = new THREE.MeshBasicMaterial({ color: '#FFD18A' });
-  const shopGlowMint = new THREE.MeshBasicMaterial({ color: '#C8F0E2' });
-  const lampOrbMat = new THREE.MeshBasicMaterial({ color: '#FFD892' });
+  const roadMat = applyReelsHorizonFade(createPhysicalMat('#FFFFFF', 0.86, 0.04, { map: crossRoadTex }));
+  const asphaltDarkMat = applyReelsHorizonFade(createPhysicalMat('#232630', 0.90, 0.02));
+  const crosswalkMat = applyReelsHorizonFade(new THREE.MeshBasicMaterial({ color: '#D6D9E2' }));
+  const swMat = applyReelsHorizonFade(createPhysicalMat('#2E323F', 0.88, 0.0));
+  const parkGrassMat = applyReelsHorizonFade(createPhysicalMat('#2A4A38', 0.90, 0.0));
+  const hedgeMat = applyReelsHorizonFade(createPhysicalMat('#244332', 0.88, 0.0));
+  const treeTrunkMat = applyReelsHorizonFade(createPhysicalMat('#4A382B', 0.90, 0.0));
+  const treeCrownMat = applyReelsHorizonFade(createPhysicalMat('#2A4E3A', 0.86, 0.0));
+  const benchWoodMat = applyReelsHorizonFade(createPhysicalMat('#74523B', 0.72, 0.02));
+  const shopGlowWarm = applyReelsHorizonFade(new THREE.MeshBasicMaterial({ color: '#FFE0A2' }));
+  const shopGlowCafe = applyReelsHorizonFade(new THREE.MeshBasicMaterial({ color: '#FFD18A' }));
+  const shopGlowMint = applyReelsHorizonFade(new THREE.MeshBasicMaterial({ color: '#C8F0E2' }));
+  const lampOrbMat = applyReelsHorizonFade(new THREE.MeshBasicMaterial({ color: '#FFD892' }));
   const headGlowMat = new THREE.MeshBasicMaterial({ color: '#FFF4CE' });
   const tailGlowMat = new THREE.MeshBasicMaterial({ color: '#FF3648' });
   const carGlassMat = createPhysicalMat('#171F2E', 0.14, 0.6);
   const awningMats = [
-    createPhysicalMat('#8F3442', 0.78, 0.04),
-    createPhysicalMat('#2A5C4A', 0.78, 0.04),
-    createPhysicalMat('#354B6E', 0.78, 0.04),
-    createPhysicalMat('#8F6232', 0.78, 0.04)
+    applyReelsHorizonFade(createPhysicalMat('#8F3442', 0.78, 0.04)),
+    applyReelsHorizonFade(createPhysicalMat('#2A5C4A', 0.78, 0.04)),
+    applyReelsHorizonFade(createPhysicalMat('#354B6E', 0.78, 0.04)),
+    applyReelsHorizonFade(createPhysicalMat('#8F6232', 0.78, 0.04))
   ];
 
-  // 4 Çevre Caddesi (Batı Ana Bulvar + Doğu Sokak + Güney & Kuzey Caddeleri)
-  // Batı Bulvarı: x ∈ [-10.2, -5.0] | Doğu Sokak: x ∈ [+7.7, +12.3]
-  // Güney Cadde: z ∈ [+6.3, +11.3]  | Kuzey Cadde: z ∈ [-10.9, -6.3]
-  const westRoad = new THREE.Mesh(new THREE.PlaneGeometry(56, 5.2), roadMat);
+  // 4 Ana İç Cadde + 4 Dış Çevre Bulvarı (104m uzunluk -> ufka kadar kesintisiz şehir!)
+  const westRoad = new THREE.Mesh(new THREE.PlaneGeometry(104, 5.2), roadMat);
   westRoad.rotation.x = -Math.PI / 2;
   westRoad.rotation.z = Math.PI / 2;
   westRoad.position.set(-7.6, STREET_Y + 0.03, 0);
   group.add(westRoad);
 
-  const eastRoad = new THREE.Mesh(new THREE.PlaneGeometry(56, 4.6), roadMat);
+  const eastRoad = new THREE.Mesh(new THREE.PlaneGeometry(104, 4.6), roadMat);
   eastRoad.rotation.x = -Math.PI / 2;
   eastRoad.rotation.z = Math.PI / 2;
   eastRoad.position.set(10.0, STREET_Y + 0.03, 0);
   group.add(eastRoad);
 
-  const southRoad = new THREE.Mesh(new THREE.PlaneGeometry(56, 5.0), roadMat);
+  const southRoad = new THREE.Mesh(new THREE.PlaneGeometry(104, 5.0), roadMat);
   southRoad.rotation.x = -Math.PI / 2;
   southRoad.position.set(0, STREET_Y + 0.04, 8.8);
   group.add(southRoad);
 
-  const northRoad = new THREE.Mesh(new THREE.PlaneGeometry(56, 4.6), roadMat);
+  const northRoad = new THREE.Mesh(new THREE.PlaneGeometry(104, 4.6), roadMat);
   northRoad.rotation.x = -Math.PI / 2;
   northRoad.position.set(0, STREET_Y + 0.04, -8.6);
   group.add(northRoad);
+
+  // Dış çevre caddeleri (Batı -25.0, Doğu +25.0, Güney +24.0, Kuzey -24.0)
+  [-25.0, 25.0].forEach((rx) => {
+    const outerNS = new THREE.Mesh(new THREE.PlaneGeometry(104, 4.6), roadMat);
+    outerNS.rotation.x = -Math.PI / 2;
+    outerNS.rotation.z = Math.PI / 2;
+    outerNS.position.set(rx, STREET_Y + 0.03, 0);
+    group.add(outerNS);
+  });
+  [-24.0, 24.0].forEach((rz) => {
+    const outerEW = new THREE.Mesh(new THREE.PlaneGeometry(104, 4.6), roadMat);
+    outerEW.rotation.x = -Math.PI / 2;
+    outerEW.position.set(0, STREET_Y + 0.04, rz);
+    group.add(outerEW);
+  });
+
+  // Dış kavşak asfalt yamaları
+  [-25.0, -7.6, 10.0, 25.0].forEach((ix) => {
+    [-24.0, -8.6, 8.8, 24.0].forEach((iz) => {
+      if ((ix === -7.6 || ix === 10.0) && (iz === -8.6 || iz === 8.8)) return;
+      const oPad = new THREE.Mesh(new THREE.PlaneGeometry(5.3, 5.1), asphaltDarkMat);
+      oPad.rotation.x = -Math.PI / 2;
+      oPad.position.set(ix, STREET_Y + 0.052, iz);
+      group.add(oPad);
+    });
+  });
 
   // 4 Kavşak asfalt karesi + sarı yol çizgilerini kapatan temiz yaya geçidi zeminleri & beyaz şeritler!
   const zebraGeoX = new THREE.PlaneGeometry(0.40, 1.35);
@@ -197,16 +291,21 @@ export function buildHomeReelsScene() {
   // Merkez adamız (bizim apartman + komşu kafe apartmanı + ön bahçe + arka cep parkı)
   addSidewalkBlock(-5.0, 7.7, -6.3, 6.3);
   // Batı karşı adalar (Merkez-Batı, Kuzey-Batı, Güney-Batı)
-  addSidewalkBlock(-22.5, -10.2, -6.3, 6.3);
-  addSidewalkBlock(-22.5, -10.2, -21.5, -10.9);
-  addSidewalkBlock(-22.5, -10.2, 11.3, 21.5);
+  addSidewalkBlock(-22.7, -10.2, -6.3, 6.3);
+  addSidewalkBlock(-22.7, -10.2, -21.7, -10.9);
+  addSidewalkBlock(-22.7, -10.2, 11.3, 21.7);
   // Güney ve Kuzey adaları
-  addSidewalkBlock(-5.0, 7.7, 11.3, 21.5);
-  addSidewalkBlock(-5.0, 7.7, -21.5, -10.9);
+  addSidewalkBlock(-5.0, 7.7, 11.3, 21.7);
+  addSidewalkBlock(-5.0, 7.7, -21.7, -10.9);
   // Doğu adaları (Merkez-Doğu, Kuzey-Doğu, Güney-Doğu)
-  addSidewalkBlock(12.3, 22.5, -6.3, 6.3);
-  addSidewalkBlock(12.3, 22.5, -21.5, -10.9);
-  addSidewalkBlock(12.3, 22.5, 11.3, 21.5);
+  addSidewalkBlock(12.3, 22.7, -6.3, 6.3);
+  addSidewalkBlock(12.3, 22.7, -21.7, -10.9);
+  addSidewalkBlock(12.3, 22.7, 11.3, 21.7);
+  // Dış halka şehir adaları (360° ufka kadar dolu imar dokusu!)
+  addSidewalkBlock(-42.0, -27.3, -21.7, 21.7);
+  addSidewalkBlock(27.3, 42.0, -21.7, 21.7);
+  addSidewalkBlock(-22.7, 22.7, 26.3, 42.0);
+  addSidewalkBlock(-22.7, 22.7, -42.0, -26.3);
 
   // Paylaşılan sokak lambaları & sokak ağaçları & banklar
   const lampPoleGeo = new THREE.CylinderGeometry(0.04, 0.06, 3.6, 7);
@@ -253,28 +352,30 @@ export function buildHomeReelsScene() {
     group.add(bGrp);
   }
 
-  // Tüm 4 cadde boyunca sıcak ışıklı sokak lambaları
-  [-15, -4.5, 4.5, 15].forEach((lz) => {
+  // Tüm caddeler boyunca sıcak ışıklı sokak lambaları
+  [-28, -15, -4.5, 4.5, 15, 28].forEach((lz) => {
     addStreetLamp(-4.55, lz, -0.32, 0);
     addStreetLamp(-10.65, lz, 0.32, 0);
-  });
-  [-4.5, 4.5, 14.5].forEach((lz) => {
     addStreetLamp(7.25, lz, 0.30, 0);
     addStreetLamp(12.75, lz, -0.30, 0);
   });
-  [-1.8, 4.4].forEach((lx) => {
+  [-20, -1.8, 4.4, 20].forEach((lx) => {
     addStreetLamp(lx, 5.85, 0, 0.30);
     addStreetLamp(lx, 11.75, 0, -0.30);
     addStreetLamp(lx, -5.85, 0, -0.30);
     addStreetLamp(lx, -11.35, 0, 0.30);
   });
 
-  // Sokak ve mahalle ağaçları (yol kenarları ve parklarda, yaya geçişlerine 100% açık!)
+  // Sokak ve mahalle ağaçları (park araçlarından, yollardan ve yaya geçişlerinden 100% temiz!)
   [
     [-4.3, -5.3, 0.95], [-4.3, 0.95, 0.85], [-10.9, -5.3, 1.0], [-10.9, 5.3, 1.05],
-    [-10.9, -12.0, 0.95], [-10.9, 12.2, 1.0], [-3.6, 4.3, 0.92], [3.05, 4.85, 0.88],
+    [-10.9, -12.0, 0.95], [-10.9, 12.2, 1.0], [-3.6, 4.3, 0.92],
     [-4.0, 12.2, 1.0], [6.6, 12.2, 0.95], [6.8, -5.3, 1.0], [13.0, -5.2, 0.95],
     [13.0, 5.2, 1.0], [-3.6, -12.0, 0.95], [6.8, -12.0, 0.95],
+    // Dış bulvar ağaçları
+    [-22.0, -5.2, 1.0], [-22.0, 5.2, 1.05], [-22.0, 14.5, 0.95], [-22.0, -14.5, 1.0],
+    [22.0, -5.2, 1.0], [22.0, 5.2, 1.0], [22.0, 14.5, 0.95], [22.0, -14.5, 0.95],
+    [-4.0, 21.0, 1.0], [6.8, 21.0, 0.95], [-4.0, -21.0, 0.95], [6.8, -21.0, 1.0],
     // Arka cep parkı ağaçları
     [-2.4, -4.7, 1.1], [2.4, -4.9, 1.0], [5.4, -4.4, 0.92]
   ].forEach(([tx, tz, sc]) => addStreetTree(tx, tz, sc));
@@ -379,18 +480,26 @@ export function buildHomeReelsScene() {
 
   const movingCars = [];
   [
-    // Batı Ana Bulvarı (sağdan akış: +Z -> x=-8.9, -Z -> x=-6.3; bekle: +Z bakarken sağ -X!)
-    { axis: 'z', fixed: -8.85, pos: -16, dir: 1, speed: 4.8, col: '#3B4F6B' },
-    { axis: 'z', fixed: -8.85, pos: 5, dir: 1, speed: 4.8, col: '#D4A838' },
-    { axis: 'z', fixed: -6.35, pos: 14, dir: -1, speed: 5.2, col: '#6E3C46' },
-    { axis: 'z', fixed: -6.35, pos: -7, dir: -1, speed: 5.2, col: '#CFD5DC' },
-    // Güney Caddesi (sağdan akış: +X -> z=+10.0, -X -> z=+7.6)
-    { axis: 'x', fixed: 10.0, pos: -18, dir: 1, speed: 4.6, col: '#D4A838' },
-    { axis: 'x', fixed: 7.6, pos: 15, dir: -1, speed: 5.0, col: '#3A5E56' },
+    // Batı Ana Bulvarı
+    { axis: 'z', fixed: -8.85, pos: -26, dir: 1, speed: 5.0, col: '#3B4F6B' },
+    { axis: 'z', fixed: -8.85, pos: 4, dir: 1, speed: 5.0, col: '#D4A838' },
+    { axis: 'z', fixed: -8.85, pos: 28, dir: 1, speed: 5.0, col: '#485E56' },
+    { axis: 'z', fixed: -6.35, pos: 18, dir: -1, speed: 5.4, col: '#6E3C46' },
+    { axis: 'z', fixed: -6.35, pos: -10, dir: -1, speed: 5.4, col: '#CFD5DC' },
+    // Doğu Sokak
+    { axis: 'z', fixed: 8.85, pos: -20, dir: 1, speed: 4.5, col: '#D4A838' },
+    { axis: 'z', fixed: 11.15, pos: 14, dir: -1, speed: 4.8, col: '#3E526B' },
+    // Güney Caddesi
+    { axis: 'x', fixed: 10.0, pos: -24, dir: 1, speed: 4.8, col: '#D4A838' },
+    { axis: 'x', fixed: 10.0, pos: 12, dir: 1, speed: 4.8, col: '#CFD5DC' },
+    { axis: 'x', fixed: 7.6, pos: 20, dir: -1, speed: 5.1, col: '#3A5E56' },
+    { axis: 'x', fixed: 7.6, pos: -14, dir: -1, speed: 5.1, col: '#84464C' },
     // Kuzey Caddesi
-    { axis: 'x', fixed: -7.5, pos: -10, dir: 1, speed: 4.4, col: '#485258' }
+    { axis: 'x', fixed: -7.5, pos: -16, dir: 1, speed: 4.6, col: '#485258' },
+    { axis: 'x', fixed: -9.7, pos: 18, dir: -1, speed: 4.9, col: '#D4A838' }
   ].forEach((cd) => {
     const car = buildCityCar(cd.col);
+    applyHorizonFadeToSubtree(car);
     if (cd.axis === 'z') {
       car.position.set(cd.fixed, STREET_Y + 0.06, cd.pos);
       car.rotation.y = cd.dir > 0 ? 0 : Math.PI;
@@ -403,14 +512,18 @@ export function buildHomeReelsScene() {
     movingCars.push(car);
   });
 
-  // Park halindeki 4 mahalle aracı (trafik şeritlerinden, tentelerden ve yayalardan 100% temiz ceplerde!)
+  // Park halindeki 7 mahalle aracı (ağaçlardan, tentelerden ve yayalardan 100% temiz ceplerde!)
   [
-    { x: 4.55, z: 5.55, rotY: Math.PI / 2, col: '#556070' },
+    { x: 5.15, z: 5.62, rotY: Math.PI / 2, col: '#556070' },
     { x: -10.95, z: -18.4, rotY: 0, col: '#7A4A42' },
-    { x: 13.0, z: -14.8, rotY: Math.PI, col: '#3E5860' },
-    { x: 13.0, z: 15.0, rotY: 0, col: '#C4C8D0' }
+    { x: -10.95, z: 18.2, rotY: Math.PI, col: '#3E5468' },
+    { x: 13.0, z: -15.2, rotY: Math.PI, col: '#3E5860' },
+    { x: 13.0, z: 15.6, rotY: 0, col: '#C4C8D0' },
+    { x: 1.5, z: 11.95, rotY: Math.PI / 2, col: '#4A5C52' },
+    { x: 1.6, z: -11.55, rotY: -Math.PI / 2, col: '#845044' }
   ].forEach((pk) => {
     const pCar = buildCityCar(pk.col, false);
+    applyHorizonFadeToSubtree(pCar);
     pCar.position.set(pk.x, STREET_Y + 0.14, pk.z);
     pCar.rotation.y = pk.rotY;
     group.add(pCar);
@@ -426,7 +539,15 @@ export function buildHomeReelsScene() {
     // Güney apartman önü kaldırımında yürüyen (z = +5.65, x ∈ [-3.6, +2.3])
     { axis: 'x', fixed: 5.65, min: -3.6, max: 2.3, pos: -1.0, dir: 1, speed: 0.76, gender: 'female', coat: '#6F5878' },
     // Doğu sokak kaldırımında yürüyen (x = +7.35, z ∈ [-4.1, +4.1])
-    { axis: 'z', fixed: 7.35, min: -4.1, max: 4.1, pos: 0.5, dir: -1, speed: 0.65, gender: 'male', coat: '#4E6B5D' }
+    { axis: 'z', fixed: 7.35, min: -4.1, max: 4.1, pos: 0.5, dir: -1, speed: 0.65, gender: 'male', coat: '#4E6B5D' },
+    // Güney karşı kaldırımda yürüyen
+    { axis: 'x', fixed: 11.85, min: -4.2, max: 5.8, pos: 2.4, dir: -1, speed: 0.70, gender: 'male', coat: '#586A80' },
+    // Kuzey karşı kaldırımda yürüyen
+    { axis: 'x', fixed: -11.45, min: -4.2, max: 5.8, pos: -2.0, dir: 1, speed: 0.66, gender: 'female', coat: '#9E5860' },
+    // Doğu karşı sokak kaldırımında yürüyen
+    { axis: 'z', fixed: 12.95, min: -4.2, max: 4.2, pos: -1.5, dir: 1, speed: 0.72, gender: 'female', coat: '#6A7B64' },
+    // Batı güney-batı kaldırımında yürüyen
+    { axis: 'z', fixed: -10.85, min: 12.8, max: 20.0, pos: 15.0, dir: 1, speed: 0.68, gender: 'male', coat: '#6B5C4E' }
   ].forEach((pd, pi) => {
     const ch = buildBackgroundPassenger({
       gender: pd.gender,
@@ -434,6 +555,7 @@ export function buildHomeReelsScene() {
       pantsHex: '#272B34',
       hairHex: '#2B201A'
     });
+    applyHorizonFadeToSubtree(ch.root);
     if (pd.axis === 'z') {
       ch.root.position.set(pd.fixed, STREET_Y + 0.14, pd.pos);
       ch.root.rotation.y = pd.dir > 0 ? 0 : Math.PI;
@@ -445,43 +567,82 @@ export function buildHomeReelsScene() {
     streetPedestrians.push({ ch, ...pd, phase: pi * 1.5 });
   });
 
-  // --- 6. 17 ADET AYNI KAT ÖLÇEĞİNDE (2.68m/kat!) GERÇEKÇİ 3D KOMŞU APARTMAN + ZEMİN DÜKKANLARI! ---
+  // --- 6. 41 ADET AYNI KAT ÖLÇEĞİNDE (2.68m/kat!) GERÇEKÇİ 3D ŞEHİR APARTMANI + ZEMİN DÜKKANLARI! ---
   const aptTex3F = createScaledApartmentFacadeTexture(1, '#2D2A39', 3);
   const aptTex4F = createScaledApartmentFacadeTexture(2, '#343040', 4);
   const aptTex5F = createScaledApartmentFacadeTexture(3, '#27293A', 5);
   const aptTexWarm = createScaledApartmentFacadeTexture(5, '#3C323B', 4);
-  const roofDarkMat = createPhysicalMat('#1C1D2A', 0.85, 0.08);
+  const sideMat3F = applyReelsHorizonFade(new THREE.MeshBasicMaterial({ map: aptTex3F }));
+  const sideMat4F = applyReelsHorizonFade(new THREE.MeshBasicMaterial({ map: aptTex4F }));
+  const sideMat5F = applyReelsHorizonFade(new THREE.MeshBasicMaterial({ map: aptTex5F }));
+  const sideMatWarm = applyReelsHorizonFade(new THREE.MeshBasicMaterial({ map: aptTexWarm }));
+  const roofDarkMat = applyReelsHorizonFade(createPhysicalMat('#1C1D2A', 0.85, 0.08));
+  const outerLedgeMat = applyReelsHorizonFade(createPhysicalMat('#454354', 0.82, 0.06));
   const beacons = [];
 
   const neighborApts = [
     // BİZİM ADADA BİTİŞİK KOMŞU APARTMAN + ZEMİN MAHALLE KAFESİ (x = +5.15, z = +0.25!)
-    { x: 5.15, z: 0.25, dx: 3.8, dz: 5.1, floors: 4, tex: aptTexWarm, shop: 'south', shopGlow: shopGlowCafe, awn: 0, beacon: false },
+    { x: 5.15, z: 0.25, dx: 3.8, dz: 5.1, floors: 4, mat: sideMatWarm, shop: 'south', shopGlow: shopGlowCafe, awn: 0, beacon: false },
 
-    // BATI PENCEREMİZİN TAM KARŞISINDAKİ ANA BULVAR BLOKU (x = -14.2 & ikinci sıra -19.4!)
-    { x: -14.2, z: -3.2, dx: 4.8, dz: 4.8, floors: 4, tex: aptTex4F, shop: 'east', shopGlow: shopGlowWarm, awn: 1, beacon: false },
-    { x: -14.3, z: 2.7, dx: 5.0, dz: 5.2, floors: 5, tex: aptTex5F, shop: 'east', shopGlow: shopGlowCafe, awn: 0, beacon: true },
-    { x: -19.6, z: -2.4, dx: 4.4, dz: 5.4, floors: 5, tex: aptTex5F, shop: null, beacon: false },
-    { x: -19.6, z: 3.4, dx: 4.4, dz: 4.6, floors: 4, tex: aptTexWarm, shop: null, beacon: false },
+    // BATI PENCEREMİZİN TAM KARŞISINDAKİ ANA BULVAR BLOKU (x = -14.2 & ikinci sıra -19.6!)
+    { x: -14.2, z: -3.2, dx: 4.8, dz: 4.8, floors: 4, mat: sideMat4F, shop: 'east', shopGlow: shopGlowWarm, awn: 1, beacon: false },
+    { x: -14.3, z: 2.7, dx: 5.0, dz: 5.2, floors: 5, mat: sideMat5F, shop: 'east', shopGlow: shopGlowCafe, awn: 0, beacon: true },
+    { x: -19.6, z: -2.4, dx: 4.4, dz: 5.4, floors: 5, mat: sideMat5F, shop: null, beacon: false },
+    { x: -19.6, z: 3.4, dx: 4.4, dz: 4.6, floors: 4, mat: sideMatWarm, shop: null, beacon: false },
 
     // KUZEY-BATI & GÜNEY-BATI KÖŞE BLOKLARI
-    { x: -14.2, z: -14.6, dx: 5.0, dz: 5.0, floors: 4, tex: aptTex4F, shop: 'east', shopGlow: shopGlowMint, awn: 2, beacon: false },
-    { x: -19.6, z: -15.0, dx: 4.4, dz: 5.2, floors: 5, tex: aptTex5F, shop: null, beacon: true },
-    { x: -14.2, z: 14.8, dx: 5.0, dz: 5.0, floors: 4, tex: aptTexWarm, shop: 'east', shopGlow: shopGlowWarm, awn: 3, beacon: false },
-    { x: -19.6, z: 15.2, dx: 4.4, dz: 4.8, floors: 5, tex: aptTex4F, shop: null, beacon: false },
+    { x: -14.2, z: -14.6, dx: 5.0, dz: 5.0, floors: 4, mat: sideMat4F, shop: 'east', shopGlow: shopGlowMint, awn: 2, beacon: false },
+    { x: -19.6, z: -15.0, dx: 4.4, dz: 5.2, floors: 5, mat: sideMat5F, shop: null, beacon: true },
+    { x: -14.2, z: 14.8, dx: 5.0, dz: 5.0, floors: 4, mat: sideMatWarm, shop: 'east', shopGlow: shopGlowWarm, awn: 3, beacon: false },
+    { x: -19.6, z: 15.2, dx: 4.4, dz: 4.8, floors: 5, mat: sideMat4F, shop: null, beacon: false },
 
     // GÜNEY KARŞI CADDE APARTMANLARI (z = +15.0)
-    { x: -1.4, z: 15.0, dx: 5.2, dz: 5.0, floors: 4, tex: aptTex4F, shop: 'north', shopGlow: shopGlowWarm, awn: 1, beacon: false },
-    { x: 4.6, z: 15.0, dx: 5.0, dz: 4.8, floors: 5, tex: aptTex5F, shop: 'north', shopGlow: shopGlowCafe, awn: 0, beacon: true },
+    { x: -1.4, z: 15.0, dx: 5.2, dz: 5.0, floors: 4, mat: sideMat4F, shop: 'north', shopGlow: shopGlowWarm, awn: 1, beacon: false },
+    { x: 4.6, z: 15.0, dx: 5.0, dz: 4.8, floors: 5, mat: sideMat5F, shop: 'north', shopGlow: shopGlowCafe, awn: 0, beacon: true },
 
     // KUZEY KARŞI CADDE APARTMANLARI (z = -14.6)
-    { x: -1.5, z: -14.6, dx: 5.4, dz: 5.0, floors: 5, tex: aptTex5F, shop: 'south', shopGlow: shopGlowWarm, awn: 2, beacon: true },
-    { x: 4.6, z: -14.6, dx: 4.8, dz: 4.8, floors: 4, tex: aptTex3F, shop: 'south', shopGlow: shopGlowMint, awn: 3, beacon: false },
+    { x: -1.5, z: -14.6, dx: 5.4, dz: 5.0, floors: 5, mat: sideMat5F, shop: 'south', shopGlow: shopGlowWarm, awn: 2, beacon: true },
+    { x: 4.6, z: -14.6, dx: 4.8, dz: 4.8, floors: 4, mat: sideMat3F, shop: 'south', shopGlow: shopGlowMint, awn: 3, beacon: false },
 
     // DOĞU KARŞI SOKAK BLOKLARI (x = +16.4)
-    { x: 16.2, z: -2.8, dx: 5.0, dz: 5.0, floors: 4, tex: aptTex4F, shop: 'west', shopGlow: shopGlowWarm, awn: 2, beacon: false },
-    { x: 16.2, z: 3.0, dx: 5.0, dz: 5.0, floors: 5, tex: aptTex5F, shop: 'west', shopGlow: shopGlowCafe, awn: 1, beacon: true },
-    { x: 16.6, z: -14.8, dx: 5.0, dz: 5.0, floors: 4, tex: aptTexWarm, shop: null, beacon: false },
-    { x: 16.6, z: 15.0, dx: 5.0, dz: 5.0, floors: 4, tex: aptTex4F, shop: null, beacon: false }
+    { x: 16.2, z: -2.8, dx: 5.0, dz: 5.0, floors: 4, mat: sideMat4F, shop: 'west', shopGlow: shopGlowWarm, awn: 2, beacon: false },
+    { x: 16.2, z: 3.0, dx: 5.0, dz: 5.0, floors: 5, mat: sideMat5F, shop: 'west', shopGlow: shopGlowCafe, awn: 1, beacon: true },
+    { x: 16.6, z: -14.8, dx: 5.0, dz: 5.0, floors: 4, mat: sideMatWarm, shop: null, beacon: false },
+    { x: 16.6, z: 15.0, dx: 5.0, dz: 5.0, floors: 4, mat: sideMat4F, shop: null, beacon: false },
+
+    // === METROYU ARATMAYAN GENİŞ DIŞ ŞEHİR HALKASI (24 EK APARTMAN — 360° DOLU UFUK!) ===
+    // Batı dış bulvar (x = -31.5 & -38.0)
+    { x: -31.2, z: -16.0, dx: 5.4, dz: 5.6, floors: 5, mat: sideMat5F, shop: 'east', shopGlow: shopGlowWarm, awn: 0, beacon: false },
+    { x: -31.2, z: -8.0, dx: 5.2, dz: 5.4, floors: 4, mat: sideMat4F, shop: 'east', shopGlow: shopGlowCafe, awn: 1, beacon: false },
+    { x: -31.2, z: 0.2, dx: 5.6, dz: 5.6, floors: 5, mat: sideMatWarm, shop: 'east', shopGlow: shopGlowWarm, awn: 2, beacon: true },
+    { x: -31.2, z: 8.4, dx: 5.2, dz: 5.4, floors: 4, mat: sideMat3F, shop: 'east', shopGlow: shopGlowMint, awn: 3, beacon: false },
+    { x: -31.2, z: 16.4, dx: 5.4, dz: 5.6, floors: 5, mat: sideMat5F, shop: 'east', shopGlow: shopGlowWarm, awn: 0, beacon: false },
+    { x: -38.0, z: -12.0, dx: 5.2, dz: 6.0, floors: 5, mat: sideMat4F, shop: null, beacon: false },
+    { x: -38.0, z: 0.0, dx: 5.4, dz: 6.0, floors: 5, mat: sideMat5F, shop: null, beacon: false },
+    { x: -38.0, z: 12.0, dx: 5.2, dz: 6.0, floors: 4, mat: sideMatWarm, shop: null, beacon: false },
+
+    // Doğu dış bulvar (x = +31.2 & +38.0)
+    { x: 31.2, z: -15.5, dx: 5.4, dz: 5.6, floors: 4, mat: sideMat4F, shop: 'west', shopGlow: shopGlowWarm, awn: 2, beacon: false },
+    { x: 31.2, z: -7.5, dx: 5.2, dz: 5.4, floors: 5, mat: sideMat5F, shop: 'west', shopGlow: shopGlowCafe, awn: 0, beacon: true },
+    { x: 31.2, z: 0.6, dx: 5.4, dz: 5.6, floors: 4, mat: sideMatWarm, shop: 'west', shopGlow: shopGlowMint, awn: 1, beacon: false },
+    { x: 31.2, z: 8.8, dx: 5.4, dz: 5.4, floors: 5, mat: sideMat4F, shop: 'west', shopGlow: shopGlowWarm, awn: 3, beacon: false },
+    { x: 31.2, z: 16.5, dx: 5.2, dz: 5.4, floors: 4, mat: sideMat3F, shop: 'west', shopGlow: shopGlowCafe, awn: 2, beacon: false },
+    { x: 38.0, z: -6.0, dx: 5.2, dz: 6.2, floors: 5, mat: sideMat5F, shop: null, beacon: false },
+    { x: 38.0, z: 6.5, dx: 5.2, dz: 6.2, floors: 5, mat: sideMat4F, shop: null, beacon: false },
+
+    // Güney dış bulvar (z = +30.5 & +37.5)
+    { x: -16.5, z: 30.5, dx: 5.6, dz: 5.2, floors: 5, mat: sideMat5F, shop: 'north', shopGlow: shopGlowWarm, awn: 1, beacon: false },
+    { x: -8.0, z: 30.5, dx: 5.6, dz: 5.2, floors: 4, mat: sideMatWarm, shop: 'north', shopGlow: shopGlowCafe, awn: 0, beacon: false },
+    { x: 1.0, z: 30.5, dx: 5.8, dz: 5.4, floors: 5, mat: sideMat4F, shop: 'north', shopGlow: shopGlowWarm, awn: 2, beacon: true },
+    { x: 9.8, z: 30.5, dx: 5.4, dz: 5.2, floors: 4, mat: sideMat3F, shop: 'north', shopGlow: shopGlowMint, awn: 3, beacon: false },
+    { x: 17.8, z: 30.5, dx: 5.4, dz: 5.2, floors: 5, mat: sideMat5F, shop: 'north', shopGlow: shopGlowWarm, awn: 1, beacon: false },
+
+    // Kuzey dış bulvar (z = -30.5)
+    { x: -16.5, z: -30.5, dx: 5.6, dz: 5.2, floors: 4, mat: sideMat4F, shop: 'south', shopGlow: shopGlowWarm, awn: 3, beacon: false },
+    { x: -8.0, z: -30.5, dx: 5.4, dz: 5.2, floors: 5, mat: sideMat5F, shop: 'south', shopGlow: shopGlowCafe, awn: 2, beacon: true },
+    { x: 1.0, z: -30.5, dx: 5.8, dz: 5.4, floors: 4, mat: sideMatWarm, shop: 'south', shopGlow: shopGlowWarm, awn: 0, beacon: false },
+    { x: 10.0, z: -30.5, dx: 5.4, dz: 5.2, floors: 5, mat: sideMat4F, shop: 'south', shopGlow: shopGlowMint, awn: 1, beacon: false },
+    { x: 18.0, z: -30.5, dx: 5.4, dz: 5.2, floors: 4, mat: sideMat3F, shop: 'south', shopGlow: shopGlowWarm, awn: 2, beacon: false }
   ];
 
   neighborApts.forEach((ap, idx) => {
@@ -489,7 +650,7 @@ export function buildHomeReelsScene() {
     const aGrp = new THREE.Group();
     aGrp.position.set(ap.x, STREET_Y + 0.14, ap.z);
 
-    const sideMat = new THREE.MeshBasicMaterial({ map: ap.tex });
+    const sideMat = ap.mat;
     const bMesh = new THREE.Mesh(
       new THREE.BoxGeometry(ap.dx, h, ap.dz),
       [sideMat, sideMat, roofDarkMat, roofDarkMat, sideMat, sideMat]
@@ -499,7 +660,7 @@ export function buildHomeReelsScene() {
 
     // Gerçek 3D çıkıntılı kat silmeleri
     for (let f = 1; f <= ap.floors; f++) {
-      const ledge = new THREE.Mesh(new THREE.BoxGeometry(ap.dx + 0.22, 0.13, ap.dz + 0.22), concreteTrimMat);
+      const ledge = new THREE.Mesh(new THREE.BoxGeometry(ap.dx + 0.22, 0.13, ap.dz + 0.22), outerLedgeMat);
       ledge.position.set(0, f * 2.68, 0);
       aGrp.add(ledge);
     }
@@ -1108,18 +1269,18 @@ export function buildHomeReelsScene() {
         sceneManager.dioramaLightB.intensity = 1.2 + Math.sin(t * 7.2) * 0.22 + swipeUp * 1.4;
       }
 
-      // Gece caddelerinde akan 7 araç (dönen 4 tekerlekli!)
+      // Gece caddelerinde akan 13 araç (dönen 4 tekerlekli, akşam sisinde yumuşakça kaybolur!)
       for (const car of movingCars) {
         const u = car.userData;
         u.pos += delta * u.speed * u.dir;
-        if (u.pos > 25) u.pos = -25;
-        if (u.pos < -25) u.pos = 25;
+        if (u.pos > 44) u.pos = -44;
+        if (u.pos < -44) u.pos = 44;
         if (u.axis === 'z') {
           car.position.z = u.pos;
         } else {
           car.position.x = u.pos;
         }
-        const fade = THREE.MathUtils.clamp((25 - Math.abs(u.pos)) / 3.0, 0.001, 1);
+        const fade = THREE.MathUtils.clamp((44 - Math.abs(u.pos)) / 4.0, 0.001, 1);
         car.scale.setScalar(fade);
         const wStep = (delta * u.speed) / 0.21;
         if (u.wheels) {

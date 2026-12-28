@@ -16,7 +16,7 @@ import { buildStylizedCharacter } from './characterBuilder.js?v=v2';
 import { buildMetroScene } from './dioramas/metroScene.js?v=v28';
 import { buildHomeStudyScene } from './dioramas/homeStudyScene.js?v=v17';
 import { buildScenicWalkScene } from './dioramas/scenicWalkScene.js?v=v17';
-import { buildHomeReelsScene } from './dioramas/homeReelsScene.js?v=v17';
+import { buildHomeReelsScene } from './dioramas/homeReelsScene.js?v=v31';
 
 export class ActivityDiorama {
   constructor(scene, sceneManager) {
