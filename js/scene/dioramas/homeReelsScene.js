@@ -512,19 +512,19 @@ export function buildHomeReelsScene() {
     movingCars.push(car);
   });
 
-  // Park halindeki 7 mahalle aracı (ağaçlardan, tentelerden ve yayalardan 100% temiz ceplerde!)
+  // Park halindeki 7 mahalle aracı (kaldırımda değil, dış çevre caddelerinin asfalt sağ şerit kenarında!)
   [
-    { x: 5.15, z: 5.62, rotY: Math.PI / 2, col: '#556070' },
-    { x: -10.95, z: -18.4, rotY: 0, col: '#7A4A42' },
-    { x: -10.95, z: 18.2, rotY: Math.PI, col: '#3E5468' },
-    { x: 13.0, z: -15.2, rotY: Math.PI, col: '#3E5860' },
-    { x: 13.0, z: 15.6, rotY: 0, col: '#C4C8D0' },
-    { x: 1.5, z: 11.95, rotY: Math.PI / 2, col: '#4A5C52' },
-    { x: 1.6, z: -11.55, rotY: -Math.PI / 2, col: '#845044' }
+    { x: -23.65, z: -16.5, rotY: 0, col: '#7A4A42' },
+    { x: -23.65, z: 1.5, rotY: 0, col: '#556070' },
+    { x: -23.65, z: 16.5, rotY: 0, col: '#3E5468' },
+    { x: 23.65, z: -16.0, rotY: Math.PI, col: '#3E5860' },
+    { x: 23.65, z: 16.0, rotY: Math.PI, col: '#C4C8D0' },
+    { x: 1.5, z: 22.65, rotY: Math.PI / 2, col: '#4A5C52' },
+    { x: 1.5, z: -22.65, rotY: -Math.PI / 2, col: '#845044' }
   ].forEach((pk) => {
     const pCar = buildCityCar(pk.col, false);
     applyHorizonFadeToSubtree(pCar);
-    pCar.position.set(pk.x, STREET_Y + 0.14, pk.z);
+    pCar.position.set(pk.x, STREET_Y + 0.06, pk.z);
     pCar.rotation.y = pk.rotY;
     group.add(pCar);
   });
