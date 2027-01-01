@@ -36,10 +36,14 @@ Her senaryoda **Kız / Erkek** karakter seçilebilir; ortam 360° incelendikten 
 | :--- | :--- | :--- |
 | **Müzik Dinlemek** | 5 vagonlu, vatman kabinli ve akşam ufku sisli hareketli **İstanbul M2 Metrosu** | **Web Audio API** ile 72 BPM canlı ritim; Temporal işitme korteksi, Limbik ödül devresi ve Serebellum ritim senkronu |
 | **Ders Çalışmak** | Canlı sistem saatli, ders laptoplu ve detaylı çalışma odası | Oksipital-Parietal okuma akışı, Prefrontal odak kilidi ve Hipokampus kalıcı hafıza bağlantısı |
+| **Kitap Okumak** | Şömineli, kütüphaneli ve büyük tek kişilik berjer koltuklu sakin okuma evi | Oksipital-Temporal dil ve anlam çözümü, Frontal-Parietal zihinsel canlandırma ve Limbik sakinlik |
 | **Yürüyüş Yapmak** | **Bolu Gölcük Tabiat Parkı** göl kenarı, konukevi, kuğular ve eşlikçi köpek | Serebellum denge ritmi, geniş ufuk rahatlaması ve Amigdala stres azalması |
-| **Reels Kaydırmak** | Akşam mahallesi manzaralı oturma odasında kısa video akışı | Aşırı görsel uyarım, Limbik yapay dopamin sıçramaları, Frontal lob yorgunluğu ve etkileşimli **4-4-6 Nefes Sıfırlama Rehberi** |
+| **Reels Kaydırmak** | Akşam mahallesi manzaralı oturma odasında kısa video akışı ve **Ara Ver (Cama Yaslan)** molası | Aşırı görsel uyarım, değişken ödüllü ani dopamin sıçramaları, Frontal lob yorgunluğu, pencere molasıyla toparlanma ve **4-4-6 Nefes Rehberi** |
 
-### 3. Lobları Keşfet *(7 Anatomik Bölge)*
+### 3. Zihin Gelişimi *(Nöroplastisite & Bilişsel Gelişim)*
+- Bilimsel literatürde beyni geliştirdiği kanıtlanmış **7 temel aktivite** (*Yeni Dil Öğrenmek, Matematik & Mantık, Satranç & Strateji, Aerobik Spor, Enstrüman Çalmak, Derin Kitap Okumak, Kaliteli Uyku*) canlı 3B sinaptik yolları, aktif lobları ve kanıta dayalı uygulama önerileriyle sunulur.
+
+### 4. Lobları Keşfet *(7 Anatomik Bölge)*
 - **Frontal, Parietal, Temporal, Oksipital Loblar**, **Serebellum (Beyincik)**, **Beyin Sapı** ve **İç Limbik Sistem** doğrudan 3B model üzerinden veya panelden seçilebilir.
 - Uzak loblar arası geçişlerde kamerayı beynin içinden kesmek yerine etrafından süzülen **küresel yörünge yayı (`THREE.Spherical`)** ve açıya göre uyarlanan yumuşak geçiş süresi kullanılır.
 
