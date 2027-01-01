@@ -168,7 +168,7 @@ export class SceneManager {
     this.camera = new THREE.PerspectiveCamera(
       38,
       window.innerWidth / window.innerHeight,
-      0.1,
+      0.025,
       120
     );
     this.camera.position.set(3.82, 0.14, 0.36);

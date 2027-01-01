@@ -8,17 +8,17 @@
  */
 
 import * as THREE from 'three';
-import { SceneManager } from './scene/sceneManager.js?v=v25';
-import { CameraController } from './scene/cameraController.js?v=v30';
+import { SceneManager } from './scene/sceneManager.js?v=v26';
+import { CameraController } from './scene/cameraController.js?v=v31';
 import { BrainModel } from './scene/brainModel.js?v=v29';
 import { NeuralPulseSystem } from './scene/neuralPulse.js?v=v20';
-import { ActivityDiorama } from './scene/activityDiorama.js?v=v32';
+import { ActivityDiorama } from './scene/activityDiorama.js?v=v33';
 import { DiveTransition } from './scene/diveTransition.js?v=v11';
 import { SoundEngine } from './audio/soundEngine.js?v=act3';
 import { ThemeManager } from './ui/themeManager.js?v=v23';
 import { BrainTooltip } from './ui/tooltip.js?v=v23';
-import { UIController } from './ui/uiController.js?v=v30';
-import { i18n } from './i18n/i18n.js?v=v23';
+import { UIController } from './ui/uiController.js?v=v31';
+import { i18n } from './i18n/i18n.js?v=v24';
 
 async function bootstrap() {
   // 0. Dil desteğini (TR / EN) hemen uygula ve üst çubuk düğmelerini bağla
@@ -170,6 +170,7 @@ function setupPointerInteractions({
   let lastRaycastTs = 0;
   let hoveredRegion = null;
   let hoveringHead = false;
+  let hoveredInspectId = null;
 
   const updatePointerNdc = (event) => {
     const rect = canvas.getBoundingClientRect();
@@ -190,6 +191,16 @@ function setupPointerInteractions({
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(activityDiorama.getHeadRaycastTarget(), false);
     return hits.length > 0;
+  };
+
+  const pickInspectableTarget = (event) => {
+    const targets = activityDiorama.getInspectableTargets?.() || [];
+    if (!targets.length) return null;
+    updatePointerNdc(event);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(targets, false);
+    if (!hits.length) return null;
+    return hits[0].object.userData?.inspectId || null;
   };
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -224,12 +235,13 @@ function setupPointerInteractions({
     }
     lastRaycastTs = now;
 
-    // Aktivite dioraması izleniyorsa karakterin başı tıklanabilir davet gösterir
+    // Aktivite dioraması izleniyorsa karakterin başı ve yakınlaştırılabilir detaylar tıklanabilir davet gösterir
     if (uiController.isViewingActivityDiorama()) {
       hoveredRegion = null;
       brainModel.setHoveredRegion(null);
       hoveringHead = pickCharacterHead(e);
       if (hoveringHead) {
+        hoveredInspectId = null;
         canvas.style.cursor = 'pointer';
         tooltip.showCustom(
           i18n.t('tooltipDiveTitle'),
@@ -239,13 +251,35 @@ function setupPointerInteractions({
           e.clientY
         );
       } else {
-        canvas.style.cursor = 'grab';
-        tooltip.hide();
+        hoveredInspectId = pickInspectableTarget(e);
+        if (hoveredInspectId === 'laptop') {
+          canvas.style.cursor = 'pointer';
+          tooltip.showCustom(
+            i18n.t('tooltipLaptopTitle'),
+            i18n.t('tooltipLaptopSub'),
+            '#58B4FF',
+            e.clientX,
+            e.clientY
+          );
+        } else if (hoveredInspectId === 'bookshelf') {
+          canvas.style.cursor = 'pointer';
+          tooltip.showCustom(
+            i18n.t('tooltipBookshelfTitle'),
+            i18n.t('tooltipBookshelfSub'),
+            '#E5B25D',
+            e.clientX,
+            e.clientY
+          );
+        } else {
+          canvas.style.cursor = 'grab';
+          tooltip.hide();
+        }
       }
       return;
     }
 
     hoveringHead = false;
+    hoveredInspectId = null;
     const hitRegion = pickBrainRegion(e);
     hoveredRegion = hitRegion;
     brainModel.setHoveredRegion(hitRegion);
@@ -261,7 +295,7 @@ function setupPointerInteractions({
 
   canvas.addEventListener('pointerup', (e) => {
     if (diveTransition.isTransitioning()) return;
-    canvas.style.cursor = hoveredRegion || hoveringHead ? 'pointer' : 'grab';
+    canvas.style.cursor = hoveredRegion || hoveringHead || hoveredInspectId ? 'pointer' : 'grab';
     if (isDragging) return;
 
     const tapSlop = e.pointerType === 'touch' ? 12 : 6;
@@ -271,6 +305,12 @@ function setupPointerInteractions({
         if (pickCharacterHead(e)) {
           tooltip.hide();
           uiController.handleCharacterHeadClick();
+        } else {
+          const inspectId = pickInspectableTarget(e);
+          if (inspectId) {
+            tooltip.hide();
+            uiController.focusStudyTarget(inspectId);
+          }
         }
       } else {
         const hitRegion = pickBrainRegion(e);
@@ -284,6 +324,7 @@ function setupPointerInteractions({
   canvas.addEventListener('pointerleave', () => {
     hoveredRegion = null;
     hoveringHead = false;
+    hoveredInspectId = null;
     brainModel.setHoveredRegion(null);
     tooltip.hide();
   });

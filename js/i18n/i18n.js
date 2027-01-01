@@ -44,6 +44,7 @@ const UI_STRINGS = {
 
     hintBrain: 'Sürükleyerek döndür · Tekerlekle yakınlaş · Herhangi bir loba tıkla',
     hintDiorama: 'Sürükleyerek ortamı incele · Karakterin başına tıkla veya "Beynin İçine Gir"e bas',
+    hintDioramaStudy: 'Tekerlekle çok yakından incele · Sağ tıkla kaydır · Laptop veya kitaplığa tıkla',
     hintInBrain: 'Beynin içindesin · Sürükleyerek incele · Aşamalarla etkiyi takip et',
 
     loaderPreparing: 'Sahne hazırlanıyor...',
@@ -55,6 +56,15 @@ const UI_STRINGS = {
 
     tooltipDiveTitle: 'Beynin İçine Gir',
     tooltipDiveSub: 'Tıklayıp anlık etkiyi izle',
+    tooltipLaptopTitle: 'Laptop Ekranı',
+    tooltipLaptopSub: 'Tıklayıp ders ekranına yakınlaş',
+    tooltipBookshelfTitle: 'Yazılım & Matematik Kitaplığı',
+    tooltipBookshelfSub: 'Tıklayıp kitap isimlerine yakınlaş',
+
+    studyFocusLabel: 'Detay Yakınlaştırma',
+    studyFocusOverview: 'Genel',
+    studyFocusLaptop: 'Laptop',
+    studyFocusBookshelf: 'Kitaplık',
 
     // Intro
     introStepAria: 'Adım {num}: {title}',
@@ -135,6 +145,7 @@ const UI_STRINGS = {
 
     hintBrain: 'Drag to orbit · Scroll to zoom · Click any lobe',
     hintDiorama: 'Drag to inspect the scene · Click the character’s head or press "Enter the Brain"',
+    hintDioramaStudy: 'Scroll to zoom closely · Right-drag to pan · Click laptop or bookshelf',
     hintInBrain: 'Inside the brain · Drag to inspect · Follow each stage',
 
     loaderPreparing: 'Preparing scene...',
@@ -146,6 +157,15 @@ const UI_STRINGS = {
 
     tooltipDiveTitle: 'Enter the Brain',
     tooltipDiveSub: 'Click to watch the live neural effect',
+    tooltipLaptopTitle: 'Laptop Screen',
+    tooltipLaptopSub: 'Click to zoom into the lecture',
+    tooltipBookshelfTitle: 'Software & Math Bookshelf',
+    tooltipBookshelfSub: 'Click to zoom into book titles',
+
+    studyFocusLabel: 'Inspect Details',
+    studyFocusOverview: 'Room',
+    studyFocusLaptop: 'Laptop',
+    studyFocusBookshelf: 'Bookshelf',
 
     // Intro
     introStepAria: 'Step {num}: {title}',

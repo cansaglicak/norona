@@ -27,7 +27,7 @@ function getCachedTexture(key, drawFn, width = 256, height = 256, repeatX = 1, r
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 2;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   textureCache.set(key, tex);
   return tex;
@@ -243,28 +243,74 @@ export function createCobblePathTexture() {
 
 export function createNotebookPageTexture() {
   return getCachedTexture(
-    'notebook_page',
+    'notebook_page_hd',
     (ctx, w, h) => {
       ctx.fillStyle = '#FCF7ED';
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(130, 155, 185, 0.28)';
-      ctx.lineWidth = 1;
-      for (let y = 26; y < h - 18; y += 16) {
+
+      // Sol kırmızı kenar boşluğu çizgisi
+      ctx.strokeStyle = 'rgba(205, 86, 72, 0.34)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(54, 0);
+      ctx.lineTo(54, h);
+      ctx.stroke();
+
+      // Yatay defter çizgileri
+      ctx.strokeStyle = 'rgba(120, 150, 185, 0.28)';
+      ctx.lineWidth = 1.5;
+      for (let y = 52; y < h - 24; y += 30) {
         ctx.beginPath();
-        ctx.moveTo(18, y);
-        ctx.lineTo(w - 18, y);
+        ctx.moveTo(24, y);
+        ctx.lineTo(w - 24, y);
         ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(196, 87, 54, 0.55)';
-      ctx.fillRect(22, 22, 95, 6);
-      ctx.fillStyle = 'rgba(55, 48, 44, 0.52)';
-      for (let i = 0; i < 10; i++) {
-        const len = 70 + ((i * 37) % 130);
-        ctx.fillRect(22, 38 + i * 16, Math.min(w - 44, len), 3.5);
-      }
+
+      // El yazısı benzeri okunabilir Türev ders notları
+      ctx.fillStyle = '#B8432E';
+      ctx.font = 'bold 22px "Comic Sans MS", "Segoe Print", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('TÜREV NOTLARI', 68, 40);
+
+      ctx.fillStyle = '#1F2C4C';
+      ctx.font = 'italic bold 19px "Comic Sans MS", "Segoe Print", serif';
+      ctx.fillText("1) f(x) = xⁿ  →  f'(x) = n·xⁿ⁻¹", 68, 96);
+      ctx.fillText("2) f(x) = x³  →  f'(x) = 3x²", 68, 128);
+      ctx.fillText("3) (f·g)' = f'·g + f·g'", 68, 160);
+      ctx.fillText("4) f'(a) = lim (f(x)-f(a))/(x-a)", 68, 220);
+
+      ctx.fillStyle = '#2F6A52';
+      ctx.font = 'bold 17px "Comic Sans MS", sans-serif';
+      ctx.fillText('Örnek:  y = 4x² + 2x', 68, 282);
+      ctx.fillText("        y' = 8x + 2  ✓", 68, 312);
+
+      // Küçük parabol + teğet grafik çizimi
+      ctx.strokeStyle = '#3A4656';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(92, 456);
+      ctx.lineTo(290, 456);
+      ctx.moveTo(126, 476);
+      ctx.lineTo(126, 356);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#1D4E89';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(126, 456);
+      ctx.quadraticCurveTo(195, 452, 260, 366);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#C84B31';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(164, 444);
+      ctx.lineTo(272, 378);
+      ctx.stroke();
     },
-    256,
-    256,
+    512,
+    512,
     1,
     1
   );
@@ -970,8 +1016,13 @@ export function createMeadowGrassTexture() {
  */
 export function createYoutubeTurevTexture() {
   return getCachedTexture(
-    'youtube_buders_turev_v3',
-    (ctx, w, h) => {
+    'youtube_buders_turev_hd_v4',
+    (ctx, fullW, fullH) => {
+      const w = 1024;
+      const h = 640;
+      ctx.save();
+      ctx.scale(fullW / w, fullH / h);
+
       // 1. Tarayıcı Üst Adres Çubuğu & Pinlenmiş Siteler (Chrome koyu tema)
       ctx.fillStyle = '#202124';
       ctx.fillRect(0, 0, w, 58);
@@ -1253,9 +1304,10 @@ export function createYoutubeTurevTexture() {
         ctx.fillText(ch, 870, ry + 40, 144);
         ctx.fillText('142 B görüntüleme', 870, ry + 56, 144);
       });
+      ctx.restore();
     },
-    1024,
-    640,
+    2048,
+    1280,
     1,
     1
   );
@@ -1263,30 +1315,52 @@ export function createYoutubeTurevTexture() {
 
 /**
  * Yazılım ve Matematik kitap sırtı dokusu (çalışma odası kitaplığı için!).
+ * Yakınlaştırmada kitap isimleri ve cilt detayları cam gibi net görünür.
  */
 export function createBookSpineTexture(title, bgHex, textHex = '#FAF5EC') {
   return getCachedTexture(
-    `book_spine_${title}_${bgHex}`,
+    `book_spine_hd_${title}_${bgHex}`,
     (ctx, w, h) => {
+      // Cilt arka planı + kenarlarda hafif 3D cilt gölgesi
       ctx.fillStyle = bgHex;
       ctx.fillRect(0, 0, w, h);
-      // Üst ve alt altın cilt şeridi
-      ctx.fillStyle = 'rgba(255, 230, 175, 0.55)';
-      ctx.fillRect(0, 14, w, 4);
-      ctx.fillRect(0, h - 18, w, 4);
 
+      const edgeShade = ctx.createLinearGradient(0, 0, w, 0);
+      edgeShade.addColorStop(0, 'rgba(0, 0, 0, 0.24)');
+      edgeShade.addColorStop(0.14, 'rgba(255, 255, 255, 0.08)');
+      edgeShade.addColorStop(0.86, 'rgba(0, 0, 0, 0.04)');
+      edgeShade.addColorStop(1, 'rgba(0, 0, 0, 0.26)');
+      ctx.fillStyle = edgeShade;
+      ctx.fillRect(0, 0, w, h);
+
+      // Üst ve alt çift altın cilt şeridi
+      ctx.fillStyle = 'rgba(255, 232, 180, 0.68)';
+      ctx.fillRect(0, 26, w, 6);
+      ctx.fillRect(0, 38, w, 2);
+      ctx.fillRect(0, h - 42, w, 2);
+      ctx.fillRect(0, h - 34, w, 6);
+
+      // Kitap adı (yüksek çözünürlükte keskin okunaklı!)
       ctx.save();
-      ctx.translate(w / 2, h / 2);
+      ctx.translate(w / 2, h * 0.48);
       ctx.rotate(-Math.PI / 2);
       ctx.fillStyle = textHex;
-      ctx.font = 'bold 18px "Plus Jakarta Sans", Arial, sans-serif';
+      ctx.font = 'bold 34px "Plus Jakarta Sans", Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(title, 0, 0);
+      ctx.fillText(title, 0, 0, h - 130);
       ctx.restore();
+
+      // Alt cilt yayınevi / seri rozeti
+      ctx.fillStyle = 'rgba(255, 240, 210, 0.55)';
+      ctx.fillRect(w * 0.28, h - 68, w * 0.44, 4);
+      ctx.font = '600 13px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ED. II', w / 2, h - 54);
     },
-    64,
-    256,
+    128,
+    512,
     1,
     1
   );

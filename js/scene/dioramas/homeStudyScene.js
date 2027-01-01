@@ -29,7 +29,7 @@ import {
   createClockDialTexture,
   createAsphaltRoadTexture,
   buildRealisticCityCar
-} from './dioramaMaterials.js?v=v17';
+} from './dioramaMaterials.js?v=v18';
 import { buildBackgroundPassenger, buildQuirkyCompanion } from '../characterBuilder.js?v=v2';
 
 export function buildHomeStudyScene() {
@@ -504,6 +504,8 @@ export function buildHomeStudyScene() {
     }
   ];
 
+  const inspectableTargets = [];
+
   softwareMathShelves.forEach(({ y, books }) => {
     books.forEach(([title, col], idx) => {
       const bw = 0.068;
@@ -518,9 +520,13 @@ export function buildHomeStudyScene() {
         [coverMat, spineMat, coverMat, coverMat, coverMat, coverMat]
       );
       bk.position.set(halfW - 0.17, y + bh * 0.5, cabZ - 0.40 + idx * 0.115);
+      bk.userData.inspectId = 'bookshelf';
       eastWall.add(bk);
+      inspectableTargets.push(bk);
     });
   });
+  cabBack.userData.inspectId = 'bookshelf';
+  inspectableTargets.push(cabBack);
 
   // Mantar çalışma panosu
   const corkBoard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 0.86), createPhysicalMat('#B8895C', 0.90));
@@ -816,6 +822,10 @@ export function buildHomeStudyScene() {
     new THREE.MeshBasicMaterial({ map: ytTurevTex })
   );
   lpScreen.position.set(0, 0.148, 0.0095);
+  lpScreen.userData.inspectId = 'laptop';
+  lpLid.userData.inspectId = 'laptop';
+  lpBase.userData.inspectId = 'laptop';
+  inspectableTargets.push(lpScreen, lpLid, lpBase);
   lidPivot.add(lpScreen);
   laptopGrp.add(lidPivot);
   group.add(laptopGrp);
@@ -948,11 +958,33 @@ export function buildHomeStudyScene() {
   const _wHand = new THREE.Vector3();
   const _dCollar = new THREE.Vector3();
 
-  return {
-    group,
-    cameraPreset: {
+  const focusPresets = {
+    overview: {
       position: [2.20, 1.54, 2.90],
       target: [-0.08, 0.88, 0.05]
+    },
+    laptop: {
+      // Laptop ekranının tam karşısında, ders içeriğini cam gibi net gösteren yakın kadraj
+      position: [0.18, 1.08, 0.04],
+      target: [0.55, 0.96, 0.47]
+    },
+    bookshelf: {
+      // Yazılım & Matematik kitaplığının tam karşısında, tüm kitap isimlerini net okutan yakın kadraj
+      position: [0.46, 1.12, -0.56],
+      target: [1.73, 1.12, -0.56]
+    }
+  };
+
+  return {
+    group,
+    cameraPreset: focusPresets.overview,
+    focusPresets,
+    inspectableTargets,
+    zoomProfile: {
+      minDistance: 0.28,
+      maxDistance: 22.0,
+      enablePan: true,
+      zoomSpeed: 1.05
     },
     lightConfig: {
       a: { color: '#FFD08A', intensity: 1.85, distance: 4.8, decay: 1.6, pos: [-0.30, 1.12, 0.30] },

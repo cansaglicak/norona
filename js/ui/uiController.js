@@ -11,7 +11,7 @@
 import { getBrainIntroSteps } from '../data/brainIntro.js?v=v23';
 import { getLobesData, LOBES_ORDER } from '../data/lobesData.js?v=v23';
 import { getScenariosData } from '../data/scenariosData.js?v=v23';
-import { i18n } from '../i18n/i18n.js?v=v23';
+import { i18n } from '../i18n/i18n.js?v=v24';
 
 export class UIController {
   constructor({
@@ -38,6 +38,7 @@ export class UIController {
     this.scenarioStepIndex = 0;
     this.characterGender = 'female';
     this.selectedLobeId = 'frontal';
+    this.activeStudyFocus = 'overview';
 
     this.manualXray = false;
     this.autoRotate = false;
@@ -102,7 +103,7 @@ export class UIController {
       this._applyIntroStep(false);
     } else if (this.mode === 'scenarios') {
       if (this.scenarioStage === 'activity') {
-        this._setCanvasHint(i18n.t('hintDiorama'));
+        this._setCanvasHint(i18n.t(this.scenarioId === 'study' ? 'hintDioramaStudy' : 'hintDiorama'));
         this._renderActiveFlowPill([]);
       } else {
         this._setCanvasHint(i18n.t('hintInBrain'));
@@ -150,6 +151,8 @@ export class UIController {
     if (this.btnReset) {
       this.btnReset.addEventListener('click', () => {
         if (this.mode === 'scenarios' && this.scenarioStage === 'activity') {
+          this.activeStudyFocus = 'overview';
+          this._syncStudyFocusButtons();
           const preset = this.diorama.getCameraPreset();
           this.camera.flyTo(preset.position, preset.target, 0.85);
         } else {
@@ -280,6 +283,7 @@ export class UIController {
       }
       this._setFloatingDiveVisible(false);
       this.dive.showBrainImmediate();
+      this._syncCameraZoomProfile();
       this.brainModel.setHoveredRegion(null);
       this.brainModel.setCalmFactor(0);
       this.neuralPulse.setCalmFactor(0);
@@ -295,6 +299,7 @@ export class UIController {
     } else if (newMode === 'explore') {
       this._setFloatingDiveVisible(false);
       this.dive.showBrainImmediate();
+      this._syncCameraZoomProfile();
       this.brainModel.setHoveredRegion(null);
       this.brainModel.setCalmFactor(0);
       this.neuralPulse.setCalmFactor(0);
@@ -332,6 +337,30 @@ export class UIController {
 
   isViewingActivityDiorama() {
     return this.mode === 'scenarios' && this.scenarioStage === 'activity';
+  }
+
+  _syncCameraZoomProfile() {
+    if (this.mode === 'scenarios' && this.scenarioStage === 'activity') {
+      const profile = this.diorama.getZoomProfile?.();
+      this.camera.setZoomProfile(profile || {});
+    } else {
+      this.camera.setZoomProfile();
+    }
+  }
+
+  _syncStudyFocusButtons() {
+    this.panelContent.querySelectorAll('[data-study-focus]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.studyFocus === this.activeStudyFocus);
+    });
+  }
+
+  focusStudyTarget(focusId) {
+    if (!this.isViewingActivityDiorama()) return;
+    const preset = this.diorama.getFocusPreset?.(focusId);
+    if (!preset) return;
+    this.activeStudyFocus = focusId;
+    this._syncStudyFocusButtons();
+    this.camera.flyTo(preset.position, preset.target, 0.85);
   }
 
   // =========================================================================
@@ -471,8 +500,10 @@ export class UIController {
 
     // Yeni aktivite seçilince önce dış sahnede aktiviteyi yapan karakteri göster!
     this.scenarioStage = 'activity';
+    this.activeStudyFocus = 'overview';
     this.autoRotate = false;
     this.camera.setAutoRotate(false);
+    this._syncCameraZoomProfile();
     this._syncRotateButton();
     this._syncXrayState(false);
 
@@ -484,7 +515,7 @@ export class UIController {
 
     this._renderActiveFlowPill([]);
     this._setFloatingDiveVisible(true, scenario.impactTone === 'negative');
-    this._setCanvasHint(i18n.t('hintDiorama'));
+    this._setCanvasHint(i18n.t(scenario.id === 'study' ? 'hintDioramaStudy' : 'hintDiorama'));
 
     this._renderScenarioPanel();
   }
@@ -498,6 +529,7 @@ export class UIController {
     this.scenarioStepIndex = stepIndex;
     const step = scenario.steps[stepIndex];
 
+    this._syncCameraZoomProfile();
     this._setFloatingDiveVisible(false);
     this._setCanvasHint(i18n.t('hintInBrain'));
 
@@ -524,16 +556,18 @@ export class UIController {
     this._stopBreathingExercise();
     const scenario = this._getCurrentScenario();
     this.scenarioStage = 'activity';
+    this.activeStudyFocus = 'overview';
 
     this.autoRotate = false;
     this.camera.setAutoRotate(false);
+    this._syncCameraZoomProfile();
     this._syncRotateButton();
     this._syncXrayState(false);
 
     this.dive.emergeToActivity();
     this._renderActiveFlowPill([]);
     this._setFloatingDiveVisible(true, scenario.impactTone === 'negative');
-    this._setCanvasHint(i18n.t('hintDiorama'));
+    this._setCanvasHint(i18n.t(scenario.id === 'study' ? 'hintDioramaStudy' : 'hintDiorama'));
     this._renderScenarioPanel();
   }
 
@@ -660,10 +694,25 @@ export class UIController {
       `
         : '';
 
+    const studyFocusHtml =
+      !inBrain && scenario.id === 'study'
+        ? `
+        <div class="study-focus-bar" role="group" aria-label="${i18n.t('studyFocusLabel')}">
+          <span class="study-focus-label">${i18n.t('studyFocusLabel')}</span>
+          <div class="study-focus-pills">
+            <button type="button" class="study-focus-btn ${this.activeStudyFocus === 'overview' ? 'is-active' : ''}" data-study-focus="overview">${i18n.t('studyFocusOverview')}</button>
+            <button type="button" class="study-focus-btn ${this.activeStudyFocus === 'laptop' ? 'is-active' : ''}" data-study-focus="laptop">${i18n.t('studyFocusLaptop')}</button>
+            <button type="button" class="study-focus-btn ${this.activeStudyFocus === 'bookshelf' ? 'is-active' : ''}" data-study-focus="bookshelf">${i18n.t('studyFocusBookshelf')}</button>
+          </div>
+        </div>
+      `
+        : '';
+
     const stageBodyHtml = !inBrain
       ? `
         <div class="activity-stage-box ${isNegative ? 'is-negative' : ''}">
           <p class="activity-caption">${scenario.activityCaption}</p>
+          ${studyFocusHtml}
           <button type="button" class="btn btn-primary btn-dive ${isNegative ? 'is-negative' : ''}" data-dive-in>
             ${i18n.t('diveInBtn')}
           </button>
@@ -748,6 +797,12 @@ export class UIController {
     });
 
     // Beynin içine dalış / Aktiviteye dönüş
+    this.panelContent.querySelectorAll('[data-study-focus]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.focusStudyTarget(btn.dataset.studyFocus);
+      });
+    });
+
     this.panelContent.querySelector('[data-dive-in]')?.addEventListener('click', () => {
       this.enterScenarioBrain(0);
     });

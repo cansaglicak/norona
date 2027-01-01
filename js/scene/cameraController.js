@@ -40,6 +40,8 @@ export class CameraController {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.055;
     this.controls.enablePan = false;
+    this.controls.screenSpacePanning = true;
+    this.controls.panSpeed = 0.72;
     this.controls.rotateSpeed = 0.72;
     this.controls.zoomSpeed = 0.8;
     this.controls.minDistance = 1.85;
@@ -108,6 +110,22 @@ export class CameraController {
     this.controls.autoRotateSpeed = speed;
   }
 
+  /**
+   * Sahneye göre yakınlaştırma (min/max mesafe) ve kaydırma (pan) sınırlarını ayarlar.
+   * Evde Ders sahnesinde laptop ve kitaplık detaylarına çok yakından bakılabilmesini sağlar.
+   */
+  setZoomProfile({
+    minDistance = 1.85,
+    maxDistance = 22.0,
+    enablePan = false,
+    zoomSpeed = 0.8
+  } = {}) {
+    this.controls.minDistance = minDistance;
+    this.controls.maxDistance = maxDistance;
+    this.controls.enablePan = Boolean(enablePan);
+    this.controls.zoomSpeed = zoomSpeed;
+  }
+
   flyToPreset(presetName, duration = 1.15) {
     const preset = CAMERA_PRESETS[presetName] || CAMERA_PRESETS.hero;
     this.flyTo(preset.position, preset.target, duration);
@@ -140,6 +158,7 @@ export class CameraController {
 
     const baseDuration = Math.max(0.35, duration);
     const adaptiveDuration = baseDuration + angleFactor * 0.68;
+    const isCloseFocus = endSph.radius < 1.5;
 
     this._transition = {
       startTarget,
@@ -150,7 +169,7 @@ export class CameraController {
       endPhi: endSph.phi,
       startTheta: startSph.theta,
       deltaTheta,
-      arcLift: angleFactor * 0.28, // Büyük dönüşlerde hafif dışa açılan sinematik yay
+      arcLift: isCloseFocus ? angleFactor * 0.06 : angleFactor * 0.28, // Yakın odaklanmada duvardan taşmadan düz süzül
       elapsed: 0,
       duration: adaptiveDuration,
       _tmpSph: new THREE.Spherical(),

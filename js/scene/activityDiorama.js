@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { buildStylizedCharacter } from './characterBuilder.js?v=v2';
 import { buildMetroScene } from './dioramas/metroScene.js?v=v28';
-import { buildHomeStudyScene } from './dioramas/homeStudyScene.js?v=v17';
+import { buildHomeStudyScene } from './dioramas/homeStudyScene.js?v=v18';
 import { buildScenicWalkScene } from './dioramas/scenicWalkScene.js?v=v17';
 import { buildHomeReelsScene } from './dioramas/homeReelsScene.js?v=v32';
 
@@ -145,6 +145,27 @@ export class ActivityDiorama {
   getHeadRaycastTarget() {
     if (!this.root.visible) return [];
     return [this.getActiveCharacter().parts.headMesh];
+  }
+
+  getInspectableTargets() {
+    if (!this.root.visible) return [];
+    const sc = this.scenes[this.activeScenarioId];
+    return sc?.inspectableTargets || [];
+  }
+
+  getZoomProfile() {
+    const sc = this.scenes[this.activeScenarioId];
+    return sc?.zoomProfile || null;
+  }
+
+  getFocusPreset(focusId) {
+    const sc = this.scenes[this.activeScenarioId];
+    const p = sc?.focusPresets?.[focusId];
+    if (!p) return null;
+    return {
+      position: [p.position[0], p.position[1] + this.root.position.y, p.position[2]],
+      target: [p.target[0], p.target[1] + this.root.position.y, p.target[2]]
+    };
   }
 
   getCameraPreset() {
