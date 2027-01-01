@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { solveArmIK, computeHandRollForWorldPalm } from '../characterBuilder.js?v=v20';
+import { solveArmIK, computeHandRollForWorldPalm, setEyeGaze } from '../characterBuilder.js?v=v21';
 import {
   createPhysicalMat,
   createWoodFloorTexture,
@@ -923,7 +923,15 @@ export function buildHomeReadingScene() {
 
       const scanWave = Math.sin(t * 1.35) * 0.092;
       const lookFollowPage = turnActive ? Math.sin(turnU * Math.PI) * 0.085 : 0;
-      p.headPivot.rotation.set(0.34 + Math.sin(t * 0.85) * 0.014, scanWave * (1 - lookFollowPage * 3) + lookFollowPage, 0);
+      p.headPivot.rotation.set(0.38 + Math.sin(t * 0.85) * 0.014, scanWave * (1 - lookFollowPage * 3) + lookFollowPage, 0);
+
+      // Okuma sırasında canlı göz satır takibi + doğal göz kırpma
+      const blinkMod = (t + 0.9) % 4.4;
+      const blinkAmt = blinkMod < 0.13 ? Math.sin((blinkMod / 0.13) * Math.PI) : 0;
+      const eyeYaw = turnActive
+        ? THREE.MathUtils.lerp(0.18, -0.18, Math.min(1, Math.max(0, (turnU - 0.18) / 0.62)))
+        : Math.sin(t * 1.35) * 0.18;
+      setEyeGaze(ch, 0.34, eyeYaw, blinkAmt);
 
       p.leftLeg.hip.rotation.set(-1.42, 0.08, 0);
       p.leftLeg.knee.rotation.set(1.44, 0, 0);

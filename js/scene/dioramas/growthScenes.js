@@ -40,10 +40,12 @@ import {
 } from './dioramaMaterials.js?v=v22';
 import {
   buildBackgroundPassenger,
+  buildOpenReadingBook,
+  updateRealisticBookReading,
   bakeCharacterHands,
   buildAnatomicalHand,
   computeHandRollForWorldPalm
-} from '../characterBuilder.js?v=v20';
+} from '../characterBuilder.js?v=v21';
 import {
   batchStaticMeshes,
   freezeStaticMatrices,
@@ -1168,12 +1170,27 @@ function buildNightMetropolisBackdrop(
       bGrp.add(chGrp);
     }
 
-    function addSeatedCafeGuest({ x, z, rotY, gender, coat, pants, hair, role, groupPhase, turnSpeed, partnerBias, withBook = false }) {
+    function addSeatedCafeGuest({
+      x,
+      z,
+      rotY,
+      gender,
+      coat,
+      pants,
+      hair,
+      role,
+      groupPhase,
+      turnSpeed,
+      partnerBias,
+      withBook = false,
+      bookHex = '#3C5876'
+    }) {
       const ch = buildBackgroundPassenger({
         gender,
         coatHex: coat,
         pantsHex: pants,
-        hairHex: hair
+        hairHex: hair,
+        enableDynamicEyes: withBook
       });
       // Sandalyeye tam oturuş: ayaklar SW_Y = 0.14'te düz, kalça y = 0.525 (seat 0.455 üstünde), sırtlık arkada temiz!
       ch.root.position.set(x, SW_Y, z);
@@ -1186,15 +1203,42 @@ function buildNightMetropolisBackdrop(
       p.rightLeg.hip.rotation.set(-1.44, -0.06, 0);
       p.rightLeg.knee.rotation.set(1.74, 0, 0);
       p.rightLeg.foot.rotation.set(-0.30, 0, 0);
-      p.leftArm.shoulder.rotation.set(-0.60, 0.12, -0.10);
-      p.leftArm.elbow.rotation.set(-0.96, 0, 0.12);
-      p.leftArm.setHandPose?.('deskRest', 1.0);
-      p.rightArm.shoulder.rotation.set(-0.60, -0.12, 0.10);
-      p.rightArm.elbow.rotation.set(-0.96, 0, -0.12);
-      p.rightArm.setHandPose?.('deskRest', 1.0);
-      bGrp.add(ch.root);
+
+      let bookGroup = null;
+      let readState = null;
+      if (withBook) {
+        bookGroup = buildOpenReadingBook({ coverHex: bookHex, goldHex: '#DEC074' });
+        bookGroup.position.set(0, gender === 'female' ? 0.34 : 0.36, 0.38);
+        bookGroup.rotation.set(0.74, Math.PI, 0);
+        p.torso.add(bookGroup);
+        readState = {
+          period: 9.4 + (groupPhase % 2.2),
+          phase: groupPhase * 1.3,
+          blinkPeriod: 4.1 + (groupPhase % 1.1),
+          torsoLean: 0.10,
+          bookOffsetY: gender === 'female' ? 0.34 : 0.36,
+          bookOffsetZ: 0.38,
+          bookPitch: 0.74,
+          inited: false
+        };
+        bGrp.add(ch.root);
+        bGrp.updateMatrixWorld(true);
+        updateRealisticBookReading(bGrp, ch, bookGroup, 0.016, 0, readState);
+      } else {
+        p.leftArm.shoulder.rotation.set(-0.60, 0.12, -0.10);
+        p.leftArm.elbow.rotation.set(-0.96, 0, 0.12);
+        p.leftArm.setHandPose?.('deskRest', 1.0);
+        p.rightArm.shoulder.rotation.set(-0.60, -0.12, 0.10);
+        p.rightArm.elbow.rotation.set(-0.96, 0, -0.12);
+        p.rightArm.setHandPose?.('deskRest', 1.0);
+        bGrp.add(ch.root);
+      }
+
       cafeGuests.push({
+        ch,
         parts: p,
+        bookGroup,
+        readState,
         role,
         groupPhase,
         turnSpeed,
@@ -1217,7 +1261,7 @@ function buildNightMetropolisBackdrop(
       top.position.set(0, 0.72, 0);
       tbl.add(top);
 
-      // Masa üstü sıcak cam mumluk & kahve fincanları (oturan kişi sayısına göre!)
+      // Masa üstü sıcak cam mumluk & kahve fincanları (kitap okuyan konuk kitabını ellerinde açık tutar!)
       if (hasCandle) {
         const cJar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.055, 10), candleGlassMat);
         cJar.position.set(0, 0.768, 0);
@@ -1225,16 +1269,6 @@ function buildNightMetropolisBackdrop(
         const cOrb = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), candleFlameMat);
         cOrb.position.set(0, 0.778, 0);
         tbl.add(cOrb);
-      }
-      if (soloBook) {
-        const bk = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.020, 0.24), cafeBookMat);
-        bk.position.set(0.02, 0.750, 0.10);
-        bk.rotation.y = 0.18;
-        tbl.add(bk);
-        const pg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.008, 0.22), cafePaperMat);
-        pg.position.set(0.02, 0.762, 0.10);
-        pg.rotation.y = 0.18;
-        tbl.add(pg);
       }
 
       seats.forEach((sCfg) => {
@@ -1316,7 +1350,7 @@ function buildNightMetropolisBackdrop(
           dx: 0.0, dz: 0.64, yawOff: -0.08,
           guest: {
             gender: 'female', coat: '#C8B49A', pants: '#2E3644', hair: '#3F2A20',
-            role: 'solo', groupPhase: 1.5, turnSpeed: 0.32, partnerBias: 1, withBook: true
+            role: 'solo', groupPhase: 1.5, turnSpeed: 0.32, partnerBias: 1, withBook: true, bookHex: '#2C4866'
           }
         },
         { dx: 0.0, dz: -0.64, guest: null }
@@ -1361,7 +1395,7 @@ function buildNightMetropolisBackdrop(
           dx: 0, dz: -0.64,
           guest: {
             gender: 'male', coat: '#4A6278', pants: '#242A34', hair: '#28201B',
-            role: 'solo', groupPhase: 5.2, turnSpeed: 0.35, partnerBias: 1, withBook: true
+            role: 'solo', groupPhase: 5.2, turnSpeed: 0.35, partnerBias: 1, withBook: true, bookHex: '#6B442A'
           }
         },
         { dx: 0, dz: 0.64, guest: null }
@@ -1445,8 +1479,11 @@ function buildNightMetropolisBackdrop(
           );
           p.leftArm.elbow.rotation.set(-0.96, 0, 0.12);
           p.leftArm.setHandPose?.('deskRest', 1.0);
+        } else if (cg.withBook && cg.bookGroup && cg.readState) {
+          // Tek başına oturan konuk: açık kitabını iki eliyle tutar, gözleriyle satırları takip edip sayfa çevirir!
+          updateRealisticBookReading(bGrp, cg.ch, cg.bookGroup, dt, t, cg.readState);
         } else {
-          // Tek başına oturan konuk: kitabına bakıp arada sakinçe caddeyi seyreder
+          // Kitapsız tek oturan konuk
           const glance = Math.max(0, Math.sin(t * cg.turnSpeed + cg.groupPhase) - 0.35) * 1.5;
           p.torso.rotation.set(0.08 + Math.sin(t * 0.9 + cg.groupPhase) * 0.014, 0, 0);
           p.headPivot.rotation.set(
@@ -4628,8 +4665,8 @@ export function buildMathLogicScene() {
     const ptrTip = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 6, 6), ptrTipMat);
     ptrTip.position.set(0, -0.54, 0);
     stickGrp.add(ptrTip);
-    stickGrp.position.set(0.006, -0.044, 0.024);
-    stickGrp.rotation.set(-0.24, 0, -0.06);
+    stickGrp.position.set(0.004, -0.030, 0.022);
+    stickGrp.rotation.set(-0.22, 0, -0.06);
     tChar.parts.rightArm.hand.add(stickGrp);
     tChar.pointerStickGrp = stickGrp;
 

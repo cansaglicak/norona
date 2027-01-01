@@ -31,7 +31,7 @@ import {
   createStudyCorkboardTexture,
   buildRealisticCityCar
 } from './dioramaMaterials.js?v=v22';
-import { buildBackgroundPassenger, buildQuirkyCompanion } from '../characterBuilder.js?v=v20';
+import { buildBackgroundPassenger, buildQuirkyCompanion } from '../characterBuilder.js?v=v21';
 
 export function buildHomeStudyScene() {
   const group = new THREE.Group();

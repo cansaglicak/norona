@@ -31,10 +31,13 @@ import {
 } from './dioramaMaterials.js?v=v22';
 import {
   buildBackgroundPassenger,
+  buildOpenReadingBook,
+  updateRealisticBookReading,
   bakeCharacterHands,
   solveArmIK,
-  computeHandRollForWorldPalm
-} from '../characterBuilder.js?v=v20';
+  computeHandRollForWorldPalm,
+  setEyeGaze
+} from '../characterBuilder.js?v=v21';
 import {
   batchStaticMeshes,
   freezeStaticMatrices
@@ -989,13 +992,14 @@ export function buildMetroScene() {
   group.add(ceilingGroup);
 
   // --- 8. TUTUNMA DİREKLERİ, ASKILAR & 5 VAGON YOLCULARI ---
-  const mainPole = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, CABIN_H, 16), steelMat);
-  mainPole.position.set(0.10, CABIN_H / 2, 0.28);
+  // Gerçekçi 31mm İstanbul M2 paslanmaz tutunma direği (el-parmak-başparmak tam sarmasıyla birebir ölçekli!)
+  const mainPole = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.0155, CABIN_H, 18), steelMat);
+  mainPole.position.set(0.072, CABIN_H / 2, 0.295);
   mainPole.userData.dynamic = true;
   group.add(mainPole);
 
   function addVerticalPole(x, z) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, CABIN_H, 12), steelMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.0155, CABIN_H, 14), steelMat);
     pole.position.set(x, CABIN_H / 2, z);
     trainStaticGroup.add(pole);
     return pole;
@@ -1041,41 +1045,82 @@ export function buildMetroScene() {
   });
 
   const animatedPassengers = [];
-  function placeSeatedPassenger({ x, z = -0.89, rotY = 0, gender, coatHex, pantsHex, hairHex, withBook = false }) {
-    const ch = buildBackgroundPassenger({ gender, coatHex, pantsHex, hairHex });
+  function placeSeatedPassenger({
+    x,
+    z = -0.89,
+    rotY = 0,
+    gender,
+    coatHex,
+    pantsHex,
+    hairHex,
+    withBook = false,
+    bookHex = '#7C362C',
+    readPeriod = 9.0,
+    readPhase = 0
+  }) {
+    const ch = buildBackgroundPassenger({
+      gender,
+      coatHex,
+      pantsHex,
+      hairHex,
+      enableDynamicEyes: withBook
+    });
     // Koltuk minderi ön kenarı z = -0.82, üst yüzey y = 0.43 -> yolcu z = -0.89 ve hips.y = 0.545 ile
     // minderin TAM ÜSTÜNE oturur, diz ve bacakları koltuk önünde 0mm iç içe geçmeden yere iner!
     ch.root.position.set(x, 0.0, z);
     ch.root.rotation.y = rotY;
     const p = ch.parts;
     p.hips.position.set(0, 0.545, 0);
-    p.torso.rotation.set(withBook ? 0.10 : -0.02, 0, 0);
-    p.headPivot.rotation.set(withBook ? 0.28 : 0.04, 0, 0);
+    p.torso.rotation.set(withBook ? 0.11 : -0.02, 0, 0);
+    p.headPivot.rotation.set(withBook ? 0.44 : 0.04, 0, 0);
     p.leftLeg.hip.rotation.set(-1.46, 0.06, 0);
     p.leftLeg.knee.rotation.set(1.46, 0, 0);
     p.rightLeg.hip.rotation.set(-1.46, -0.06, 0);
     p.rightLeg.knee.rotation.set(1.46, 0, 0);
+
+    let bookGroup = null;
+    let readState = null;
     if (withBook) {
-      p.leftArm.shoulder.rotation.set(-0.68, 0.24, 0.14);
-      p.leftArm.elbow.rotation.set(-0.92, 0, -0.18);
-      p.leftArm.setHandPose?.('book', 1.0);
-      p.rightArm.shoulder.rotation.set(-0.68, -0.24, -0.14);
-      p.rightArm.elbow.rotation.set(-0.92, 0, 0.18);
-      p.rightArm.setHandPose?.('book', 1.0);
-      const book = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.024, 0.14), createPhysicalMat('#A85B46', 0.72));
-      book.position.set(0, -0.22, 0.08);
-      p.leftArm.elbow.add(book);
+      // Gerçek açık ciltli, çift-yüzlü, esnek sayfa çevirmeli kitap (göğüs hizasında doğrudan gözlere dönük!)
+      bookGroup = buildOpenReadingBook({ coverHex: bookHex, goldHex: '#DEC074' });
+      bookGroup.position.set(0, gender === 'female' ? 0.33 : 0.35, 0.40);
+      bookGroup.rotation.set(0.72, Math.PI, 0);
+      p.torso.add(bookGroup);
+
+      readState = {
+        period: readPeriod,
+        phase: readPhase,
+        blinkPeriod: 3.9 + Math.abs(x * 0.23) % 1.4,
+        torsoLean: 0.11,
+        bookOffsetY: gender === 'female' ? 0.33 : 0.35,
+        bookOffsetZ: 0.40,
+        bookPitch: 0.72,
+        inited: false
+      };
+      group.add(ch.root);
+      // İlk açılış karesinde bile kitap elleriyle 100% temaslı ve gözler sayfaya odaklı olsun!
+      updateRealisticBookReading(group, ch, bookGroup, 0.016, 0, readState);
     } else {
-      p.leftArm.shoulder.rotation.set(-0.36, 0.15, 0.10);
-      p.leftArm.elbow.rotation.set(-0.95, 0, -0.18);
+      // Boş oturan yolcuların elleri dizlerinin üzerinde doğal dinlenir (havada asılı kalmaz!)
+      p.leftArm.shoulder.rotation.set(-0.22, 0.12, 0.06);
+      p.leftArm.elbow.rotation.set(-0.84, 0, -0.18);
       p.leftArm.setHandPose?.('deskRest', 1.0);
-      p.rightArm.shoulder.rotation.set(-0.36, -0.15, -0.10);
-      p.rightArm.elbow.rotation.set(-0.95, 0, 0.18);
+      p.rightArm.shoulder.rotation.set(-0.22, -0.12, -0.06);
+      p.rightArm.elbow.rotation.set(-0.84, 0, 0.18);
       p.rightArm.setHandPose?.('deskRest', 1.0);
+      bakeCharacterHands(ch);
+      group.add(ch.root);
     }
-    bakeCharacterHands(ch);
-    group.add(ch.root);
-    animatedPassengers.push({ parts: p, x, z, mode: withBook ? 'book' : 'look', phase: x * 0.7 });
+    animatedPassengers.push({
+      ch,
+      parts: p,
+      bookGroup,
+      readState,
+      x,
+      z,
+      mode: withBook ? 'book' : 'look',
+      phase: x * 0.7
+    });
   }
 
   function placeStandingPolePassenger({ x, z, rotY, gender, coatHex, pantsHex, hairHex, pole }) {
@@ -1089,24 +1134,46 @@ export function buildMetroScene() {
     p.leftArm.setHandPose?.('relaxed', 1.0);
     p.rightArm.shoulder.rotation.set(-0.46, 0, 0.36);
     p.rightArm.elbow.rotation.set(-1.30, 0, 0.05);
-    p.rightArm.setHandPose?.('grip', 1.0);
+    p.rightArm.setHandPose?.('poleGrip', 1.0);
     group.add(ch.root);
     if (pole) {
-      // Dikey çelik direği doğrudan kapalı avuç-parmak halkasının merkezine hizala (0 bilek geçmesi!)
-      const hp = new THREE.Vector3(0, -0.040, 0.022);
+      // Dikey çelik direği tam olarak avuç + 4 kıvrık parmak + karşıt başparmak halkasının merkezine hizala!
+      const hp = new THREE.Vector3(0, -0.026, 0.0280);
       ch.root.updateMatrixWorld(true);
       p.rightArm.hand.localToWorld(hp);
       group.worldToLocal(hp);
       pole.position.set(hp.x, CABIN_H / 2, hp.z);
     }
     bakeCharacterHands(ch);
-    animatedPassengers.push({ parts: p, x, z, mode: 'stand', phase: x * 0.5 });
+    animatedPassengers.push({ ch, parts: p, x, z, mode: 'stand', phase: x * 0.5 });
   }
 
   placeSeatedPassenger({ x: 0.24, rotY: 0.08, gender: 'female', coatHex: '#7A675B', pantsHex: '#333842', hairHex: '#4A3226' });
-  placeSeatedPassenger({ x: 2.50, rotY: -0.12, gender: 'male', coatHex: '#59635A', pantsHex: '#2E3138', hairHex: '#332822', withBook: true });
+  placeSeatedPassenger({
+    x: 2.50,
+    rotY: -0.12,
+    gender: 'male',
+    coatHex: '#59635A',
+    pantsHex: '#2E3138',
+    hairHex: '#332822',
+    withBook: true,
+    bookHex: '#7C362C',
+    readPeriod: 8.8,
+    readPhase: 1.2
+  });
   placeStandingPolePassenger({ x: -1.62, z: -0.36, rotY: 0.38, gender: 'male', coatHex: '#464F5E', pantsHex: '#27292E', hairHex: '#221C1A', pole: centerLeftPole });
-  placeSeatedPassenger({ x: -7.02, rotY: 0.12, gender: 'female', coatHex: '#8C7456', pantsHex: '#2D343E', hairHex: '#3B261E', withBook: true });
+  placeSeatedPassenger({
+    x: -7.02,
+    rotY: 0.12,
+    gender: 'female',
+    coatHex: '#8C7456',
+    pantsHex: '#2D343E',
+    hairHex: '#3B261E',
+    withBook: true,
+    bookHex: '#2B5442',
+    readPeriod: 10.4,
+    readPhase: 5.1
+  });
   placeStandingPolePassenger({ x: -5.82, z: -0.26, rotY: 0.25, gender: 'male', coatHex: '#3E4C5E', pantsHex: '#282B32', hairHex: '#2B211C', pole: leftCarPole });
   placeSeatedPassenger({ x: 7.02, rotY: -0.10, gender: 'male', coatHex: '#6E4C53', pantsHex: '#2C3038', hairHex: '#292220' });
   placeStandingPolePassenger({ x: 5.28, z: -0.22, rotY: -0.22, gender: 'female', coatHex: '#566E66', pantsHex: '#303640', hairHex: '#442D22', pole: rightCarPole });
@@ -1155,14 +1222,15 @@ export function buildMetroScene() {
   const _metroLeftPole = new THREE.Vector3(-0.78, -0.46, -0.34);
   const _metroRightPole = new THREE.Vector3(0.68, -0.62, -0.44);
   const _poleWristTarget = new THREE.Vector3();
+  const _poleReleaseRest = new THREE.Vector3();
   const _poleActualCenter = new THREE.Vector3();
   const _poleDesiredCenter = new THREE.Vector3();
   const _poleErr = new THREE.Vector3();
   const _inwardPalmDir = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.16).normalize();
   // Sağ elin dikey metro direğini kavrarken avuç içi doğrudan gövdeye/direğe (-X yerel) bakar -> 4 parmak ve karşıt başparmak direği tam sarar!
   const _polePalmDir = new THREE.Vector3(-1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.16).normalize();
-  let poleFixedX = 0.06;
-  let poleFixedZ = 0.30;
+  let poleFixedX = 0.072;
+  let poleFixedZ = 0.295;
   let lastPoleGender = null;
   let musicBlend = 0;
   let smoothSway = 0;
@@ -1170,6 +1238,12 @@ export function buildMetroScene() {
   let smoothEighth = 0;
   let smoothHpTouch = 0;
   let hpHandInited = false;
+  let metroElapsed = 0;
+
+  const smoothStep01 = (x) => {
+    const c = THREE.MathUtils.clamp(x, 0, 1);
+    return c * c * c * (c * (c * 6 - 15) + 10);
+  };
 
   return {
     group,
@@ -1180,6 +1254,7 @@ export function buildMetroScene() {
       smoothEighth = 0;
       smoothHpTouch = 0;
       hpHandInited = false;
+      metroElapsed = 0;
     },
     cameraPreset: {
       position: [1.95, 1.34, 4.15],
@@ -1252,38 +1327,84 @@ export function buildMetroScene() {
       p.rightLeg.foot.rotation.set(0, 0, 0);
 
       // === SAĞ EL (3B IK + KAPALI DÖNGÜ KAVRAMA KİLİDİ): DİKEY METRO DİREĞİNİ TAM SARAR! ===
-      // Direk sabit ergonomik konuma yerleşir; her kare 2 geçişli IK ile kapalı avuç-parmak-başparmak
-      // halkasının merkezi (0, -0.042, 0.022) doğrudan direğin eksenine kilitlenir -> 0 kayma, 0 boşluk, 0 içe geçme!
+      // Direk sabit ergonomik konuma yerleşir; her kare 2 geçişli IK ile avuç + 4 parmak + karşıt başparmak
+      // halkasının tam merkezi (0, -0.026, +0.0280) direğin eksenine kilitlenir -> 0 kayma, 0 boşluk, 0 içe geçme!
+      // Uzun sabit kavrama (~10.8 sn) ardından kısa doğal el dinlendirme/bırakma (~2.2 sn: parmaklar önce açılır,
+      // sonra el direğe değmeden geriye-dışa çekilip rahatlar ve tekrar temizce direği sarar)!
       if (lastPoleGender !== ch.gender) {
         lastPoleGender = ch.gender;
-        poleFixedX = ch.gender === 'female' ? 0.045 : 0.065;
-        poleFixedZ = 0.285;
+        poleFixedX = ch.gender === 'female' ? 0.072 : 0.092;
+        poleFixedZ = 0.295;
         mainPole.position.set(poleFixedX, CABIN_H / 2, poleFixedZ);
       }
-      const gripHeightY = (ch.gender === 'female' ? 1.18 : 1.21) + railMicro;
+      const gripHeightY = (ch.gender === 'female' ? 1.21 : 1.24) + railMicro;
       _poleDesiredCenter.set(poleFixedX, gripHeightY, poleFixedZ);
 
-      // 1. Geçiş IK: bileği direğin 4.2cm gerisine ve hafif dışına konumlandır + avucu direğe yatay kilitle
-      // (Karakterin tüm matris ağacı karede yalnızca 1 kez güncellenir -> 5x -> 1x!)
+      // Doğal kavrama <-> bırakma zarfı (parmaklar direği bırakmadan HEMEN önce açılır, kavrarken yerleşince kapanır!)
+      metroElapsed += dt;
+      const holdCycle = metroElapsed % 16.0;
+      let releaseHandAmt = 0;
+      let gripFingerAmt = 1;
+      if (holdCycle > 10.8 && holdCycle < 14.4) {
+        if (holdCycle < 11.45) {
+          // 1. Parmaklar direği bırakmak için önce doğal olarak açılır, ardından el dış-geriye ayrılır
+          const u = (holdCycle - 10.8) / 0.65;
+          gripFingerAmt = 1.0 - smoothStep01(Math.min(1, u * 1.45));
+          releaseHandAmt = smoothStep01(Math.max(0, (u - 0.20) / 0.80));
+        } else if (holdCycle < 13.45) {
+          // 2. Kısa rahat dinlenme: parmaklar tamamen doğal açık ('relaxed')
+          gripFingerAmt = 0.0;
+          releaseHandAmt = 1.0;
+        } else {
+          // 3. El dış-arka yaydan direğe temizce yaklaşır, temas anında 4 parmak & başparmak direği sarıp kilitler!
+          const u = (holdCycle - 13.45) / 0.95;
+          releaseHandAmt = 1.0 - smoothStep01(Math.min(1, u * 1.25));
+          gripFingerAmt = smoothStep01(Math.max(0, (u - 0.36) / 0.64));
+        }
+      }
+
+      // 1. Geçiş IK: bileği direğin hemen gerisine konumlandır + avucu direğe yatay kilitle
       group.updateMatrixWorld(false);
       ch.root.updateMatrixWorld(true);
 
-      _poleWristTarget.set(poleFixedX + 0.018, gripHeightY + 0.006, poleFixedZ - 0.048);
+      _poleWristTarget.set(poleFixedX + 0.026, gripHeightY + 0.004, poleFixedZ - 0.032);
       solveArmIK(group, ch, p.rightArm, _poleWristTarget, 1, _metroRightPole, null, true);
       const poleRoll1 = computeHandRollForWorldPalm(group, p.rightArm, _polePalmDir, -Math.PI * 0.5);
       p.rightArm.setHandPose?.('poleGrip', 1.0, { roll: poleRoll1, pitch: 0.02 });
 
-      // 2. Geçiş kapalı döngü kilidi: yalnızca sağ kol alt ağacını güncelle, tüm karakteri yeniden gezme!
+      // 2. Geçiş kapalı döngü kilidi: tam kavrama merkezini (0, -0.026, +0.0280) direk eksenine 0mm hatayla oturt!
       p.rightArm.shoulder.updateMatrixWorld(true);
-      _poleActualCenter.set(0, -0.044, 0.024);
+      _poleActualCenter.set(0, -0.026, 0.0280);
       p.rightArm.hand.localToWorld(_poleActualCenter);
       group.worldToLocal(_poleActualCenter);
       _poleErr.subVectors(_poleDesiredCenter, _poleActualCenter);
-      if (_poleErr.length() > 0.08) _poleErr.setLength(0.08);
+      if (_poleErr.length() > 0.09) _poleErr.setLength(0.09);
       _poleWristTarget.add(_poleErr);
+
+      if (releaseHandAmt > 0.001) {
+        // Direği bırakırken el +X dış-arka boşluktan doğal yan dinlenme konumuna iner (direkle 0 çakışma!)
+        _poleReleaseRest.set(
+          poleFixedX + 0.075,
+          gripHeightY - 0.25 + Math.sin(t * 1.6) * 0.005,
+          poleFixedZ - 0.145
+        );
+        const clearArc = Math.sin(releaseHandAmt * Math.PI);
+        _poleWristTarget.lerp(_poleReleaseRest, releaseHandAmt);
+        _poleWristTarget.x += clearArc * 0.042;
+        _poleWristTarget.z -= clearArc * 0.024;
+      }
+
       solveArmIK(group, ch, p.rightArm, _poleWristTarget, 1, _metroRightPole, null, true);
       const poleRoll2 = computeHandRollForWorldPalm(group, p.rightArm, _polePalmDir, -Math.PI * 0.5);
-      p.rightArm.setHandPose?.('poleGrip', 1.0, { roll: poleRoll2, pitch: 0.02 });
+      p.rightArm.setHandPose?.('poleGrip', gripFingerAmt, {
+        roll: poleRoll2,
+        pitch: THREE.MathUtils.lerp(0.0, 0.02, gripFingerAmt)
+      });
+
+      // Ana karakter doğal göz kırpma ve sakin bakış hareketi
+      const heroBlinkMod = (t + 0.8) % 4.6;
+      const heroBlink = heroBlinkMod < 0.13 ? Math.sin((heroBlinkMod / 0.13) * Math.PI) : 0;
+      setEyeGaze(ch, 0.02, Math.sin(t * 0.52) * 0.08, heroBlink);
 
       // === SOL EL (3B IK): ŞARKI ÇALARKEN KULAKLIK KAPAĞINA GERÇEK TEMASLA DOKUNUR, DURUNCA RAHATÇANA İNER ===
       const trackSec = musicState?.currentTime || 0;
@@ -1333,8 +1454,8 @@ export function buildMetroScene() {
 
       for (const ap of animatedPassengers) {
         if (!isLocalInFrustum(frustum, ap.x, 1.0, ap.z, 1.4)) continue;
-        if (ap.mode === 'book') {
-          ap.parts.headPivot.rotation.x = 0.28 + Math.sin(t * 0.85 + ap.phase) * 0.03;
+        if (ap.mode === 'book' && ap.bookGroup && ap.readState) {
+          updateRealisticBookReading(group, ap.ch, ap.bookGroup, dt, t, ap.readState);
         } else if (ap.mode === 'look') {
           ap.parts.headPivot.rotation.y = 0.12 + Math.sin(t * 0.55 + ap.phase) * 0.14;
         } else {

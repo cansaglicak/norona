@@ -12,13 +12,13 @@
  */
 
 import * as THREE from 'three';
-import { buildStylizedCharacter } from './characterBuilder.js?v=v20';
+import { buildStylizedCharacter, setEyeGaze } from './characterBuilder.js?v=v21';
 import { disposeObjectResources } from './renderOptimizer.js?v=v1';
-import { buildMetroScene } from './dioramas/metroScene.js?v=v43';
-import { buildHomeStudyScene } from './dioramas/homeStudyScene.js?v=v33';
-import { buildHomeReadingScene } from './dioramas/homeReadingScene.js?v=v16';
-import { buildScenicWalkScene } from './dioramas/scenicWalkScene.js?v=v32';
-import { buildHomeReelsScene } from './dioramas/homeReelsScene.js?v=v50';
+import { buildMetroScene } from './dioramas/metroScene.js?v=v44';
+import { buildHomeStudyScene } from './dioramas/homeStudyScene.js?v=v34';
+import { buildHomeReadingScene } from './dioramas/homeReadingScene.js?v=v17';
+import { buildScenicWalkScene } from './dioramas/scenicWalkScene.js?v=v33';
+import { buildHomeReelsScene } from './dioramas/homeReelsScene.js?v=v51';
 import {
   buildLanguageScene,
   buildMathLogicScene,
@@ -26,7 +26,7 @@ import {
   buildExerciseScene,
   buildInstrumentScene,
   buildSleepScene
-} from './dioramas/growthScenes.js?v=v28';
+} from './dioramas/growthScenes.js?v=v29';
 
 // Aynı sahne geometrisini paylaşan takma adları tek kanonik anahtara bağlar
 const CANONICAL_SCENE_KEY = {
@@ -187,6 +187,7 @@ export class ActivityDiorama {
     Object.values(this.characters).forEach((ch) => {
       ch.parts.leftLeg.foot.rotation.set(0, 0, 0);
       ch.parts.rightLeg.foot.rotation.set(0, 0, 0);
+      setEyeGaze(ch, 0, 0, 0);
     });
     this._syncCharacterVisibility();
     this._syncAccessories();

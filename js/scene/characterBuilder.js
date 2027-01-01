@@ -444,23 +444,23 @@ export function buildAnatomicalHand(side = 1, skinMat) {
       thumbX: -0.70, thumbZ: 0.10, thumbDistX: -0.44
     },
     pointer: {
-      // Öğretmen tahta çubuğu tutuşu: avuç içe-aşağı, 3 parmak sapı sıkı sarar, işaret çubuğu yönlendirir!
+      // Öğretmen tahta çubuğu tutuşu: 3 parmak sapı sıkıca sarar, başparmak karşıdan kilitleyerek sabitler!
       roll: -side * 1.92, pitch: -0.10, yaw: 0.0,
-      index:  [-0.36, -0.34], middle: [-1.14, -1.04], ring: [-1.22, -1.08], pinky: [-1.26, -1.10],
-      thumbX: -0.78, thumbZ: 0.12, thumbDistX: -0.56
+      index:  [-0.44, -0.42], middle: [-1.10, -1.04], ring: [-1.16, -1.06], pinky: [-1.12, -1.00],
+      thumbX: -2.42, thumbY: -0.22, thumbZ: 0.14, thumbDistX: 0.96
     },
     grip: {
-      // Metro tutunma direği & sürgülü kapı kolu kavrama: 4 parmak bir yandan, başparmak karşı yandan direği sıkıca sarar!
+      // Dikey direk & sürgülü kapı kolu tam silindirik kavrama: 4 parmak ön-altı, başparmak karşı üst-önü sarar!
       roll: -side * Math.PI * 0.5, pitch: 0.0, yaw: 0.0,
-      index:  [-1.38, -1.32], middle: [-1.42, -1.36], ring: [-1.42, -1.36], pinky: [-1.36, -1.28],
-      thumbX: -0.94, thumbZ: 0.06, thumbDistX: -0.80
+      index:  [-1.00, -1.04], middle: [-1.08, -1.04], ring: [-1.02, -1.02], pinky: [-0.84, -0.92],
+      thumbX: -2.68, thumbY: -0.18, thumbZ: 0.14, thumbDistX: 1.08
     },
     poleGrip: {
-      // Dikey metro tutunma direği (r = 0.020m) için aktiviteye özel anatomik tam kavrama:
-      // 4 parmak direğin ön/yanını dairesel sarar, başparmak tam karşı taraftan kilitleyerek kapatır!
+      // Dikey metro tutunma direği (r = 0.0155m, avuç yerel merkez (0, -0.026, +0.0280)) için
+      // anatomik tam silindirik kavrama: 4 parmak direğin önünü sarar, başparmak tam karşı taraftan kilitler!
       roll: -side * Math.PI * 0.5, pitch: 0.02, yaw: 0.0,
-      index:  [-1.44, -1.38], middle: [-1.48, -1.42], ring: [-1.46, -1.40], pinky: [-1.40, -1.32],
-      thumbX: -1.00, thumbZ: 0.04, thumbDistX: -0.84
+      index:  [-1.00, -1.04], middle: [-1.08, -1.04], ring: [-1.02, -1.02], pinky: [-0.84, -0.92],
+      thumbX: -2.74, thumbY: -0.16, thumbZ: 0.14, thumbDistX: 1.12
     },
     headphone: {
       // Müzik dinlerken kulaklık kapağına dokunma / ritim tutma: avuç başa (içe) dönük, nazik kavisli!
@@ -526,7 +526,10 @@ export function buildAnatomicalHand(side = 1, skinMat) {
       f.dist.rotation.x = dx;
     });
 
+    const baseThumbY = typeof base.thumbY === 'number' ? base.thumbY : -0.44;
+    const dstThumbY = typeof dst.thumbY === 'number' ? dst.thumbY : -0.44;
     thumb.prox.rotation.x = THREE.MathUtils.lerp(base.thumbX, dst.thumbX, t);
+    thumb.prox.rotation.y = side * THREE.MathUtils.lerp(baseThumbY, dstThumbY, t);
     thumb.prox.rotation.z = side * THREE.MathUtils.lerp(base.thumbZ, dst.thumbZ, t);
     thumb.dist.rotation.x = THREE.MathUtils.lerp(base.thumbDistX, dst.thumbDistX, t);
 
@@ -554,10 +557,11 @@ export function buildAnatomicalHand(side = 1, skinMat) {
 export function buildStylizedCharacter(
   gender = 'female',
   customPalette = null,
-  { includeAccessories = true } = {}
+  { includeAccessories = true, enableDynamicEyes = null } = {}
 ) {
   const pal = customPalette || PALETTES[gender] || PALETTES.female;
   const isFemale = gender === 'female';
+  const useDynamicEyes = enableDynamicEyes !== null ? Boolean(enableDynamicEyes) : Boolean(includeAccessories);
 
   const root = new THREE.Group();
   root.name = `character_${gender}`;
@@ -722,15 +726,33 @@ export function buildStylizedCharacter(
     headCenter.add(ear);
   });
 
-  // İfade: gözler, parlak bakış, kaşlar, burun, yumuşak tebessüm
+  // İfade: gözler (isteğe bağlı gerçek zamanlı bakış & kırpma eklemli!), parlak bakış, kaşlar, burun, yumuşak tebessüm
+  const eyes = [];
   [-1, 1].forEach((side) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 14, 12), eyeMat);
-    eye.position.set(side * 0.054, 0.012, 0.148);
-    headCenter.add(eye);
+    if (useDynamicEyes) {
+      const eyePivot = new THREE.Group();
+      eyePivot.position.set(side * 0.054, 0.012, 0.122);
+      eyePivot.userData.dynamic = true;
 
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0048, 8, 8), catchlightMat);
-    glint.position.set(side * 0.054 + 0.005, 0.018, 0.161);
-    headCenter.add(glint);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 14, 12), eyeMat);
+      eye.position.set(0, 0, 0.026);
+      eyePivot.add(eye);
+
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0048, 8, 8), catchlightMat);
+      glint.position.set(0.005, 0.006, 0.039);
+      eyePivot.add(glint);
+
+      headCenter.add(eyePivot);
+      eyes.push(eyePivot);
+    } else {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 14, 12), eyeMat);
+      eye.position.set(side * 0.054, 0.012, 0.148);
+      headCenter.add(eye);
+
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0048, 8, 8), catchlightMat);
+      glint.position.set(side * 0.054 + 0.005, 0.018, 0.161);
+      headCenter.add(glint);
+    }
 
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.005, 0.026, 4, 8), hairMat);
     brow.rotation.z = Math.PI / 2 - side * 0.1;
@@ -964,6 +986,7 @@ export function buildStylizedCharacter(
         headPivot,
         headCenter,
         headMesh,
+        eyes,
         neuralHalo,
         neuralHaloMat,
         leftArm,
@@ -1090,17 +1113,49 @@ export function buildStylizedCharacter(
 
   leftArm.hand.add(phoneGroup);
 
-  // --- AÇIK CİLTLİ KİTAP (Sayfalar okuyucunun gözüne dönük, sırt & altın kapak dışta, sayfa çevirmeli!) ---
-  const bookGroup = new THREE.Group();
+  // --- AÇIK CİLTLİ KİTAP (Paylaşılan yüksek kaliteli esnek sayfa çevirmeli model!) ---
+  const bookGroup = buildOpenReadingBook({ coverHex: '#5E2430', goldHex: '#DFB868' });
   bookGroup.position.set(0, 0.23, 0.34);
   bookGroup.rotation.set(0.62, Math.PI, 0);
   bookGroup.visible = false;
+  const turningPagePivot = bookGroup.userData.turningPagePivot;
+  torso.add(bookGroup);
 
-  const bookCoverMat = makeMat('#5E2430', 0.62, 0.06);
-  const bookGoldMat = makeMat('#DFB868', 0.34, 0.58);
+  const chHero = {
+    root,
+    gender,
+    parts: {
+      hips,
+      torso,
+      headPivot,
+      headCenter,
+      headMesh,
+      eyes,
+      neuralHalo,
+      neuralHaloMat,
+      leftArm,
+      rightArm,
+      leftLeg,
+      rightLeg,
+      headphones,
+      pencil,
+      phoneGroup,
+      bookGroup,
+      turningPagePivot,
+      screenCanvas,
+      screenTex,
+      screenLight
+    }
+  };
+  optimizeCharacterHierarchy(chHero, { freezeHands: false, preserveHeadMesh: true });
+  return chHero;
+}
 
-  // 256x256 tam 2'nin kuvveti (POT) ön ve arka sayfa dokuları — NPOT RepeatWrapping veya
-  // negatif repeat.x kullanılmaz; tüm GPU/WebGL sürücülerinde %100 aydınlık krem kâğıt!
+// Tüm açık okuma kitapları arasında paylaşılan 256×256 POT ön/arka sayfa dokuları (sıfır VRAM tekrarı!)
+let _sharedBookPageAssets = null;
+function getSharedBookPageAssets() {
+  if (_sharedBookPageAssets) return _sharedBookPageAssets;
+
   function drawBookPageCanvas(mirrorX = false) {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -1123,56 +1178,68 @@ export function buildStylizedCharacter(
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
-    return tex;
+    return markShared(tex);
   }
 
   const bookPageTex = drawBookPageCanvas(false);
   const bookPageTexBack = drawBookPageCanvas(true);
 
-  // Gerçek ince kitap kâğıdı gibi lamba ışığını yumuşak geçiren sıcak alt-yüzey parıltısı -> ters ışıkta ASLA siyahlaşmaz!
-  const bookPageMat = makeMat('#FFFFFF', 0.86, 0.0, {
-    map: bookPageTex,
-    emissive: new THREE.Color('#6B563D'),
-    emissiveMap: bookPageTex,
-    emissiveIntensity: 0.34
-  });
-  const bookPageEdgeMat = makeMat('#F3E7CF', 0.86, 0.0, {
-    emissive: new THREE.Color('#5C4A34'),
-    emissiveIntensity: 0.32
-  });
-  const bookLeafFrontMat = makeMat('#FFFDF7', 0.84, 0.0, {
-    map: bookPageTex,
-    side: THREE.FrontSide,
-    emissive: new THREE.Color('#D4BA94'),
-    emissiveMap: bookPageTex,
-    emissiveIntensity: 0.56
-  });
-  const bookLeafBackMat = makeMat('#FFFDF7', 0.84, 0.0, {
-    map: bookPageTexBack,
-    side: THREE.FrontSide,
-    emissive: new THREE.Color('#D4BA94'),
-    emissiveMap: bookPageTexBack,
-    emissiveIntensity: 0.56
-  });
+  _sharedBookPageAssets = {
+    bookPageMat: markShared(makeMat('#FFFFFF', 0.86, 0.0, {
+      map: bookPageTex,
+      emissive: new THREE.Color('#6B563D'),
+      emissiveMap: bookPageTex,
+      emissiveIntensity: 0.34
+    })),
+    bookPageEdgeMat: markShared(makeMat('#F3E7CF', 0.86, 0.0, {
+      emissive: new THREE.Color('#5C4A34'),
+      emissiveIntensity: 0.32
+    })),
+    bookLeafFrontMat: markShared(makeMat('#FFFDF7', 0.84, 0.0, {
+      map: bookPageTex,
+      side: THREE.FrontSide,
+      emissive: new THREE.Color('#D4BA94'),
+      emissiveMap: bookPageTex,
+      emissiveIntensity: 0.56
+    })),
+    bookLeafBackMat: markShared(makeMat('#FFFDF7', 0.84, 0.0, {
+      map: bookPageTexBack,
+      side: THREE.FrontSide,
+      emissive: new THREE.Color('#D4BA94'),
+      emissiveMap: bookPageTexBack,
+      emissiveIntensity: 0.56
+    }))
+  };
+  return _sharedBookPageAssets;
+}
 
-  // Sırt (spine) yalnızca kitabın ARKA dış yüzünde kalır (z ∈ [-0.013, -0.005]) -> açık sayfa ortasında 0 Z-fighting!
+/**
+ * Gerçekçi, çift yüzlü, fiziksel bükülen sayfa yapraklı açık ciltli kitap (ana karakter & NPC okuyucular!).
+ * Sayfalar yerel +Z yönüne bakar; u=0 sağ sayfada, u=1 sol sayfada kusursuz oturur.
+ */
+export function buildOpenReadingBook({ coverHex = '#5E2430', goldHex = '#DFB868', scale = 1.0 } = {}) {
+  const { bookPageMat, bookPageEdgeMat, bookLeafFrontMat, bookLeafBackMat } = getSharedBookPageAssets();
+  const bookGroup = new THREE.Group();
+  bookGroup.userData.dynamic = true;
+  if (scale !== 1.0) bookGroup.scale.setScalar(scale);
+
+  const bookCoverMat = makeMat(coverHex, 0.62, 0.06);
+  const bookGoldMat = makeMat(goldHex, 0.34, 0.58);
+
   const bookSpine = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.220, 0.008), bookCoverMat);
   bookSpine.position.set(0, 0, -0.009);
   bookGroup.add(bookSpine);
 
-  // Altın sırt şeritleri yalnızca dış sırt yüzeyinde ince kabartma olarak bulunur (sayfa içine ASLA taşmaz!)
   [-0.065, 0.065].forEach((by) => {
     const spineBand = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.011, 0.003), bookGoldMat);
     spineBand.position.set(0, by, -0.0145);
     bookGroup.add(spineBand);
   });
 
-  // Açık sayfaların tam ortasında temiz, kesintisiz iç cilt boşluğu şeridi (0 yanıp sönen yüzey!)
   const innerCrease = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.206, 0.004), bookPageEdgeMat);
   innerCrease.position.set(0, 0, 0.004);
   bookGroup.add(innerCrease);
 
-  // Sol ve sağ açık kapak + sayfa blokları (V biçiminde okuyucuya dönük; sırt ekseninde 0 çakışma!)
   [-1, 1].forEach((side) => {
     const half = new THREE.Group();
     half.position.set(side * 0.010, 0, 0);
@@ -1182,7 +1249,6 @@ export function buildStylizedCharacter(
     cover.position.set(side * 0.074, 0, -0.004);
     half.add(cover);
 
-    // Dış kapakta çakışmayan 4 ince altın çerçeve çıtası (üst üste binen düzlem YOK -> 0 Z-fighting!)
     const cx = side * 0.074;
     const zFrame = -0.0092;
     const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.005, 0.0018), bookGoldMat);
@@ -1208,14 +1274,11 @@ export function buildStylizedCharacter(
     bookGroup.add(half);
   });
 
-  // FİZİKSEL ESNEK ÇİFT-YÜZLÜ BÜKÜLEN SAYFA YAPRAĞI (18x10 yüksek segment):
-  // - u = 0'da sağ statik sayfanın TAM üstünde (+0.6mm), u = 1'de sol statik sayfanın TAM üstünde yatar -> 0 ani eklenme/sıçrama!
-  // - İki ayrı gerçek FrontSide geometri (±0.5mm kâğıt kalınlığı) -> 0 siyah yüzey, 0 Z-fighting!
   const turningPagePivot = new THREE.Group();
   turningPagePivot.position.set(0, 0, 0.0184);
   const PAGE_W = 0.136;
   const PAGE_H = 0.204;
-  const turningPageGeoFront = new THREE.PlaneGeometry(PAGE_W, PAGE_H, 18, 10);
+  const turningPageGeoFront = new THREE.PlaneGeometry(PAGE_W, PAGE_H, 16, 8);
   const turningPageGeoBack = turningPageGeoFront.clone();
   const backIdx = turningPageGeoBack.index;
   if (backIdx) {
@@ -1233,7 +1296,6 @@ export function buildStylizedCharacter(
   const tpBaseS = new Float32Array(tpPosFront.count);
   const tpBaseV = new Float32Array(tpPosFront.count);
   for (let i = 0; i < tpPosFront.count; i++) {
-    // s ∈ [0 (sırt), 1 (dış kenar)], v ∈ [0 (alt köşe), 1 (üst köşe)]
     tpBaseS[i] = THREE.MathUtils.clamp((tpPosFront.getX(i) + PAGE_W * 0.5) / PAGE_W, 0, 1);
     tpBaseV[i] = THREE.MathUtils.clamp((tpPosFront.getY(i) + PAGE_H * 0.5) / PAGE_H, 0, 1);
   }
@@ -1246,35 +1308,24 @@ export function buildStylizedCharacter(
   turningPagePivot.visible = true;
   bookGroup.add(turningPagePivot);
 
-  /**
-   * Gerçek kâğıt fiziğiyle (önce tutulan alt-dış köşeden kademeli soyulma -> çapraz yayılan esnek
-   * S-kıvrımlı kâğıt kemeri -> sırttan dış kenara yumuşak oturma) sayfayı deforme eder.
-   * u = 0'da sağ sayfanın, u = 1'de sol sayfanın TAM üstünde (+0.8mm) kesintisiz oturur!
-   */
   function evalPaperVertex(u, s, v, out) {
     const archSin = Math.sin(u * Math.PI);
-    const archEnv = archSin * archSin * (3 - 2 * archSin); // u=0 ve u=1'de 0 türevli kadifemsi zarf!
-    const bottomW = 1.0 - v; // Alt-dış tutulan köşe ağırlığı
+    const archEnv = archSin * archSin * (3 - 2 * archSin);
+    const bottomW = 1.0 - v;
 
-    // 1. Kademeli çapraz soyulma dalgası: alt-dış köşe önce kalkar, üst kenar ve sırt arkasından doğal esner!
     const cornerLead = 0.24 * archSin * Math.pow(s, 1.25) * (0.28 + 0.72 * Math.pow(bottomW, 1.15));
     const topLag = 0.08 * archSin * v * Math.pow(s, 1.1);
     const uLocal = THREE.MathUtils.clamp(u + cornerLead - topLag, 0, 1);
 
-    // 2. Statik sağ/sol sayfa bloklarının GERÇEK sırt hizası (x ∈ [-0.0062, +0.0062]) ile tam eşleşme!
     const spineX = THREE.MathUtils.lerp(-0.0062, 0.0062, uLocal);
     const ang = THREE.MathUtils.lerp(Math.PI - 0.36, 0.36, uLocal);
     const r = s * PAGE_W;
 
-    // 3. Organik kâğıt kemeri + tutulan uçta S-kıvrımı + yastıklı yerleşme (u=0 & u=1'de tamamen düz!)
     const localSin = Math.sin(uLocal * Math.PI);
     const mainBow = localSin * Math.sin(s * Math.PI) * 0.030 * (0.72 + 0.28 * bottomW);
     const sFlex = archEnv * Math.sin(s * Math.PI * 2.0) * 0.0055 * (0.4 + 0.6 * bottomW);
     const cornerCurlZ = archSin * Math.pow(s, 2.2) * Math.pow(bottomW, 1.4) * 0.011;
-    // Dönüş esnasında yumuşak yükselti, dinlenirken statik bloğun TAM üstünde yalnızca +0.9mm temizlik!
     const liftZ = 0.0009 + archSin * (0.002 + s * 0.004);
-
-    // Kâğıt eğildiğinde gerçek uzunluk korunumu (hafif yay büzülmesi -> kauçuk gibi uzama %0!)
     const bendComp = 1.0 - (mainBow * mainBow) * 2.8;
     const rEff = r * bendComp;
 
@@ -1284,81 +1335,315 @@ export function buildStylizedCharacter(
   }
 
   const _paperTmp = { x: 0, y: 0, z: 0 };
+  let lastWrittenU = -1;
 
   function updateFlexibleBookPage(uRaw, outCornerBookLocal = null) {
     const u = THREE.MathUtils.clamp(uRaw, 0, 1);
 
-    for (let i = 0; i < tpPosFront.count; i++) {
-      evalPaperVertex(u, tpBaseS[i], tpBaseV[i], _paperTmp);
-      tpPosFront.setXYZ(i, _paperTmp.x, _paperTmp.y, _paperTmp.z);
-    }
-    tpPosFront.needsUpdate = true;
-    turningPageGeoFront.computeVertexNormals();
+    // Kâğıt konumu değişmediyse GPU vertex tamponunu gereksiz yeniden yazma!
+    if (Math.abs(u - lastWrittenU) > 1e-4) {
+      lastWrittenU = u;
+      for (let i = 0; i < tpPosFront.count; i++) {
+        evalPaperVertex(u, tpBaseS[i], tpBaseV[i], _paperTmp);
+        tpPosFront.setXYZ(i, _paperTmp.x, _paperTmp.y, _paperTmp.z);
+      }
+      tpPosFront.needsUpdate = true;
+      turningPageGeoFront.computeVertexNormals();
 
-    // Ön ve arka yaprağı dışa bakan normal doğrultusunda ±0.5 mm ayırarak gerçek ince kâğıt kalınlığı ver!
-    const nFront = turningPageGeoFront.attributes.normal;
-    const nBack = turningPageGeoBack.attributes.normal;
-    const halfThick = 0.0005;
-    for (let i = 0; i < tpPosFront.count; i++) {
-      const px = tpPosFront.getX(i);
-      const py = tpPosFront.getY(i);
-      const pz = tpPosFront.getZ(i);
-      const nx = nFront.getX(i);
-      const ny = nFront.getY(i);
-      const nz = nFront.getZ(i);
-      tpPosFront.setXYZ(i, px + nx * halfThick, py + ny * halfThick, pz + nz * halfThick);
-      tpPosBack.setXYZ(i, px - nx * halfThick, py - ny * halfThick, pz - nz * halfThick);
-      nBack.setXYZ(i, -nx, -ny, -nz);
+      const nFront = turningPageGeoFront.attributes.normal;
+      const nBack = turningPageGeoBack.attributes.normal;
+      const halfThick = 0.0005;
+      for (let i = 0; i < tpPosFront.count; i++) {
+        const px = tpPosFront.getX(i);
+        const py = tpPosFront.getY(i);
+        const pz = tpPosFront.getZ(i);
+        const nx = nFront.getX(i);
+        const ny = nFront.getY(i);
+        const nz = nFront.getZ(i);
+        tpPosFront.setXYZ(i, px + nx * halfThick, py + ny * halfThick, pz + nz * halfThick);
+        tpPosBack.setXYZ(i, px - nx * halfThick, py - ny * halfThick, pz - nz * halfThick);
+        nBack.setXYZ(i, -nx, -ny, -nz);
+      }
+      tpPosFront.needsUpdate = true;
+      tpPosBack.needsUpdate = true;
+      nBack.needsUpdate = true;
     }
-    tpPosFront.needsUpdate = true;
-    tpPosBack.needsUpdate = true;
-    nBack.needsUpdate = true;
 
     if (outCornerBookLocal) {
-      // Parmakların kavradığı alt-dış köşe noktası (s = 0.88, v = 0.22)
       evalPaperVertex(u, 0.88, 0.22, _paperTmp);
       outCornerBookLocal.set(_paperTmp.x, _paperTmp.y, 0.0184 + _paperTmp.z);
     }
   }
+
   updateFlexibleBookPage(0);
   bookGroup.userData.updateFlexibleBookPage = updateFlexibleBookPage;
+  bookGroup.userData.turningPagePivot = turningPagePivot;
+  return bookGroup;
+}
 
-  torso.add(bookGroup);
+/**
+ * Dinamik göz eklemi olan bir karakterin bakış yönünü (aşağı/yukarı pitch, sola/sağa yaw)
+ * ve doğal göz kırpma oranını (blink ∈ [0, 1]) sıfır çöp nesneyle günceller.
+ */
+export function setEyeGaze(ch, pitchRad = 0, yawRad = 0, blinkAmt = 0) {
+  const eyes = ch?.parts?.eyes;
+  if (!eyes || !eyes.length) return;
+  const px = THREE.MathUtils.clamp(pitchRad, -0.32, 0.48);
+  const py = THREE.MathUtils.clamp(yawRad, -0.34, 0.34);
+  const sy = THREE.MathUtils.clamp(1.0 - blinkAmt * 0.88, 0.12, 1.0);
+  for (let i = 0; i < eyes.length; i++) {
+    eyes[i].rotation.x = px;
+    eyes[i].rotation.y = py;
+    eyes[i].scale.y = sy;
+  }
+}
 
-  const chHero = {
-    root,
-    gender,
-    parts: {
-      hips,
-      torso,
-      headPivot,
-      headCenter,
-      headMesh,
-      neuralHalo,
-      neuralHaloMat,
-      leftArm,
-      rightArm,
-      leftLeg,
-      rightLeg,
-      headphones,
-      pencil,
-      phoneGroup,
-      bookGroup,
-      turningPagePivot,
-      screenCanvas,
-      screenTex,
-      screenLight
-    }
-  };
-  optimizeCharacterHierarchy(chHero, { freezeHands: false, preserveHeadMesh: true });
-  return chHero;
+// NPC gerçekçi kitap okuma + 5 aşamalı fiziksel sayfa çevirme paylaşılan çalışma vektörleri (0 GC!)
+const _npcBookHoldL = new THREE.Vector3(0.176, -0.092, 0.026);
+const _npcBookHoldR = new THREE.Vector3(-0.176, -0.092, 0.026);
+const _npcBookPalmL = new THREE.Vector3(-0.82, 0.16, 0.55).normalize();
+const _npcBookPalmRHold = new THREE.Vector3(0.82, 0.16, 0.55).normalize();
+const _npcBookPalmRTurn = new THREE.Vector3(0.28, -0.20, -0.94).normalize();
+const _npcBookPalmTmp = new THREE.Vector3();
+const _npcBookPalmLScene = new THREE.Vector3();
+const _npcBookPalmRScene = new THREE.Vector3();
+const _npcBookQ = new THREE.Quaternion();
+const _npcGroupQInv = new THREE.Quaternion();
+const _npcCornerLocal = new THREE.Vector3();
+const _npcLeftTarget = new THREE.Vector3();
+const _npcRightTarget = new THREE.Vector3();
+const _npcPoleL = new THREE.Vector3(-0.42, -0.82, -0.38);
+const _npcPoleR = new THREE.Vector3(0.42, -0.82, -0.38);
+
+function _quintic01(x) {
+  const c = THREE.MathUtils.clamp(x, 0, 1);
+  return c * c * c * (c * (c * 6 - 15) + 10);
+}
+
+/**
+ * Oturarak kitap okuyan bir NPC'yi gerçek bir insan gibi canlandırır:
+ *  - Açık kitabı iki eliyle kapak kenarlarından 3B IK ile fiziksel temasla tutar
+ *  - Başı doğrudan açık sayfalara eğilir, gözleri soldan sağa satır takibi & satır dönüşü yapar, doğal kırpar
+ *  - Kişiye özel aralıklarla sağ eliyle esnek kâğıt sayfayı köşesinden tutup kavisle çevirir ve yeni sayfaya odaklanır
+ */
+export function updateRealisticBookReading(sceneGroup, ch, bookGroup, dt, t, state) {
+  if (!ch || !bookGroup) return;
+  const p = ch.parts;
+  const isFem = ch.gender === 'female';
+  const period = state.period || 9.2;
+  const phaseOff = state.phase || 0;
+  const localT = t + phaseOff;
+  const cyclePos = ((localT % period) + period) % period;
+  const cycleU = cyclePos / period; // 0..1
+
+  // 0.00..0.35 sol sayfa (3 satır), 0.35..0.69 sağ sayfa (3 satır), 0.69..1.00 5 aşamalı fiziksel sayfa çevirme!
+  const turnStart = 0.69;
+  const turnActive = cycleU >= turnStart;
+  const turnU = turnActive ? (cycleU - turnStart) / (1.0 - turnStart) : 0;
+
+  // Doğal nefes + ince okuma duruşu
+  const breath = Math.sin(localT * 1.05);
+  const baseTorsoX = state.torsoLean ?? 0.11;
+  p.torso.rotation.set(
+    baseTorsoX + breath * 0.011,
+    Math.sin(localT * 0.38) * 0.018,
+    0
+  );
+
+  // Kitap göğüs hizasında, gözlerle tam okuma mesafesinde ve açık sayfaları yüze dönük durur!
+  const bx = state.bookOffsetX ?? 0;
+  const by = state.bookOffsetY ?? (isFem ? 0.33 : 0.35);
+  const bz = state.bookOffsetZ ?? 0.40;
+  const bPitch = state.bookPitch ?? 0.72;
+  bookGroup.position.set(bx, by + breath * 0.0025, bz);
+  bookGroup.rotation.set(bPitch, Math.PI, Math.sin(localT * 0.45) * 0.012);
+
+  // === BAŞ & GÖZ SATIR TAKİBİ (Doğrudan açık sayfalara bakar, satır sonu sıçraması & kırpma yapar!) ===
+  let targetHeadPitch = 0.45;
+  let targetHeadYaw = 0;
+  let targetEyePitch = 0.35;
+  let targetEyeYaw = 0;
+
+  if (!turnActive) {
+    const onLeftPage = cycleU < 0.35;
+    const pageFrac = onLeftPage ? cycleU / 0.35 : (cycleU - 0.35) / 0.34; // 0..1 sayfa üstten alta
+    const linesPerPage = 3;
+    const linePos = pageFrac * linesPerPage;
+    const lineIdx = Math.min(linesPerPage - 1, Math.floor(linePos));
+    const lineU = linePos - lineIdx; // 0..1 tek satır ilerlemesi
+
+    // 0..0.86 soldan sağa akıcı okuma, 0.86..1.00 sonraki satır başına doğal göz dönüşü (saccade)!
+    const scanX = lineU < 0.86
+      ? _quintic01(lineU / 0.86)
+      : 1.0 - _quintic01((lineU - 0.86) / 0.14);
+
+    // Kendi +X'i sağ sayfa, -X'i sol sayfa!
+    const pageSide = onLeftPage ? -1 : 1;
+    const lineDepth = (lineIdx + scanX * 0.25) / linesPerPage; // 0 (üst) -> 1 (alt)
+
+    targetHeadPitch = 0.42 + lineDepth * 0.055 + Math.sin(localT * 1.4) * 0.008;
+    targetHeadYaw = pageSide * (0.045 + scanX * 0.038) + (onLeftPage ? -0.025 : 0.015);
+    targetEyePitch = 0.31 + lineDepth * 0.10;
+    targetEyeYaw = pageSide > 0
+      ? THREE.MathUtils.lerp(0.03, 0.22, scanX)
+      : THREE.MathUtils.lerp(-0.22, -0.03, scanX);
+  } else {
+    // Sayfa çevrilirken baş ve gözler sağdan sola dönen sayfayı takip edip yeni sayfanın başına yerleşir!
+    const followS = _quintic01(THREE.MathUtils.clamp((turnU - 0.18) / 0.62, 0, 1));
+    targetHeadPitch = THREE.MathUtils.lerp(0.47, 0.415, followS) - Math.sin(followS * Math.PI) * 0.022;
+    targetHeadYaw = THREE.MathUtils.lerp(0.085, -0.075, followS);
+    targetEyePitch = THREE.MathUtils.lerp(0.40, 0.30, followS);
+    targetEyeYaw = THREE.MathUtils.lerp(0.18, -0.18, followS);
+  }
+
+  const headAlpha = 1 - Math.exp(-dt * 7.5);
+  const eyeAlpha = 1 - Math.exp(-dt * 16.0);
+  if (!state.inited) {
+    state.headPitch = targetHeadPitch;
+    state.headYaw = targetHeadYaw;
+    state.eyePitch = targetEyePitch;
+    state.eyeYaw = targetEyeYaw;
+  } else {
+    state.headPitch = THREE.MathUtils.lerp(state.headPitch, targetHeadPitch, headAlpha);
+    state.headYaw = THREE.MathUtils.lerp(state.headYaw, targetHeadYaw, headAlpha);
+    state.eyePitch = THREE.MathUtils.lerp(state.eyePitch, targetEyePitch, eyeAlpha);
+    state.eyeYaw = THREE.MathUtils.lerp(state.eyeYaw, targetEyeYaw, eyeAlpha);
+  }
+  p.headPivot.rotation.set(state.headPitch, state.headYaw, Math.sin(localT * 0.55) * 0.015);
+
+  // Doğal göz kırpma (her ~4.1-5.1 sn'de bir hızlı 130ms kırpma + sayfa çevirirken anlık kırpma)
+  const blinkPeriod = state.blinkPeriod || 4.3;
+  const blinkMod = ((localT + 1.1) % blinkPeriod);
+  let blinkAmt = 0;
+  if (blinkMod < 0.13) {
+    blinkAmt = Math.sin((blinkMod / 0.13) * Math.PI);
+  }
+  setEyeGaze(ch, state.eyePitch, state.eyeYaw, blinkAmt);
+
+  // === İKİ ELLİ 3B IK KİTAP TUTUŞU & 5 AŞAMALI ESNEK SAYFA ÇEVİRME ===
+  sceneGroup.updateMatrixWorld(false);
+  ch.root.updateMatrixWorld(true);
+
+  const updateFlexPage = bookGroup.userData?.updateFlexibleBookPage;
+  _npcLeftTarget.copy(_npcBookHoldL);
+  bookGroup.localToWorld(_npcLeftTarget);
+  sceneGroup.worldToLocal(_npcLeftTarget);
+
+  let rightPinchBlend = 0;
+  let palmTurnBlend = 0;
+
+  if (!turnActive || !updateFlexPage) {
+    updateFlexPage?.(0);
+    _npcRightTarget.copy(_npcBookHoldR);
+  } else if (turnU < 0.16) {
+    // 1. Sağ el kapağın dışından yumuşak yayla sağ alt sayfa köşesine uzanır
+    const s = _quintic01(turnU / 0.16);
+    updateFlexPage(0, _npcCornerLocal);
+    const outSwing = Math.sin(s * Math.PI);
+    _npcRightTarget.set(
+      THREE.MathUtils.lerp(_npcBookHoldR.x, _npcCornerLocal.x - 0.014, s) - outSwing * 0.044,
+      THREE.MathUtils.lerp(_npcBookHoldR.y, _npcCornerLocal.y - 0.052, s),
+      THREE.MathUtils.lerp(_npcBookHoldR.z, _npcCornerLocal.z + 0.044, s) + outSwing * 0.052
+    );
+    palmTurnBlend = s;
+    rightPinchBlend = s * 0.52;
+  } else if (turnU < 0.28) {
+    // 2. Parmaklar sayfa köşesini kavrayıp esnekçe kaldırır
+    const s = _quintic01((turnU - 0.16) / 0.12);
+    updateFlexPage(s * 0.12, _npcCornerLocal);
+    _npcRightTarget.set(_npcCornerLocal.x - 0.014, _npcCornerLocal.y - 0.052, _npcCornerLocal.z + 0.042);
+    palmTurnBlend = 1.0;
+    rightPinchBlend = 0.52 + s * 0.48;
+  } else if (turnU < 0.74) {
+    // 3. Esnek sayfa kavisle çevrilirken parmaklar köşeye birebir temas eder
+    const s = _quintic01((turnU - 0.28) / 0.46);
+    updateFlexPage(0.12 + s * 0.82, _npcCornerLocal);
+    _npcRightTarget.set(
+      _npcCornerLocal.x - THREE.MathUtils.lerp(0.014, 0.010, s),
+      _npcCornerLocal.y - 0.052,
+      _npcCornerLocal.z + 0.042
+    );
+    palmTurnBlend = 1.0;
+    rightPinchBlend = 1.0;
+  } else if (turnU < 0.85) {
+    // 4. Sayfa sol tarafa yerleşirken parmaklar temizce bırakır
+    const s = _quintic01((turnU - 0.74) / 0.11);
+    updateFlexPage(0.94 + Math.min(1, s * 1.35) * 0.06, _npcCornerLocal);
+    const releaseLift = _quintic01((s - 0.25) / 0.75);
+    _npcRightTarget.set(
+      _npcCornerLocal.x - 0.010,
+      _npcCornerLocal.y - 0.052,
+      _npcCornerLocal.z + 0.042 + releaseLift * 0.052
+    );
+    palmTurnBlend = 1.0 - releaseLift * 0.25;
+    rightPinchBlend = 1.0 - releaseLift * 0.88;
+  } else {
+    // 5. Sağ el sayfaların üstünden temiz Bézier yayıyla sağ kapak kenarına geri oturur
+    const s = _quintic01((turnU - 0.85) / 0.15);
+    updateFlexPage(1.0, _npcCornerLocal);
+    const p0x = _npcCornerLocal.x - 0.010;
+    const p0y = _npcCornerLocal.y - 0.052;
+    const p0z = _npcCornerLocal.z + 0.094;
+    const p1x = -0.050, p1y = -0.086, p1z = 0.162;
+    const p2x = -0.222, p2y = -0.092, p2z = 0.114;
+    const p3x = _npcBookHoldR.x, p3y = _npcBookHoldR.y, p3z = _npcBookHoldR.z;
+    const omt = 1 - s;
+    const b0 = omt * omt * omt;
+    const b1 = 3 * omt * omt * s;
+    const b2 = 3 * omt * s * s;
+    const b3 = s * s * s;
+    _npcRightTarget.set(
+      b0 * p0x + b1 * p1x + b2 * p2x + b3 * p3x,
+      b0 * p0y + b1 * p1y + b2 * p2y + b3 * p3y,
+      b0 * p0z + b1 * p1z + b2 * p2z + b3 * p3z
+    );
+    palmTurnBlend = 0.75 * (1.0 - s);
+    rightPinchBlend = 0.12 * (1.0 - s);
+  }
+
+  bookGroup.localToWorld(_npcRightTarget);
+  sceneGroup.worldToLocal(_npcRightTarget);
+
+  if (!state.inited) {
+    state.leftSmooth = _npcLeftTarget.clone();
+    state.rightSmooth = _npcRightTarget.clone();
+    state.inited = true;
+  } else {
+    const hAlpha = 1 - Math.exp(-dt * 18.0);
+    state.leftSmooth.lerp(_npcLeftTarget, hAlpha);
+    state.rightSmooth.lerp(_npcRightTarget, hAlpha);
+  }
+
+  solveArmIK(sceneGroup, ch, p.leftArm, state.leftSmooth, -1, _npcPoleL, null, true);
+  solveArmIK(sceneGroup, ch, p.rightArm, state.rightSmooth, 1, _npcPoleR, null, true);
+
+  bookGroup.getWorldQuaternion(_npcBookQ);
+  sceneGroup.getWorldQuaternion(_npcGroupQInv).invert();
+  _npcBookPalmLScene.copy(_npcBookPalmL).applyQuaternion(_npcBookQ).applyQuaternion(_npcGroupQInv).normalize();
+  _npcBookPalmTmp.copy(_npcBookPalmRHold).lerp(_npcBookPalmRTurn, palmTurnBlend).normalize();
+  _npcBookPalmRScene.copy(_npcBookPalmTmp).applyQuaternion(_npcBookQ).applyQuaternion(_npcGroupQInv).normalize();
+
+  const leftRoll = computeHandRollForWorldPalm(sceneGroup, p.leftArm, _npcBookPalmLScene, 0.48);
+  const rightRoll = computeHandRollForWorldPalm(sceneGroup, p.rightArm, _npcBookPalmRScene, -0.48);
+  p.leftArm.setHandPose?.('book', 1.0, { roll: leftRoll, pitch: 0.08 });
+  p.rightArm.setHandPose?.(
+    rightPinchBlend > 0.35 ? 'pinch' : 'book',
+    rightPinchBlend > 0.35 ? rightPinchBlend : 1.0,
+    { roll: rightRoll, pitch: THREE.MathUtils.lerp(0.08, -0.10, palmTurnBlend) }
+  );
 }
 
 /**
  * Arka plan karakteri (ana karakterle %100 aynı 3B anatomi, geometri ve materyal kalitesini korur;
  * yalnızca kullanılmayan gizli aksesuarları oluşturmaz ve rijit kemik draw call'larını birleştirir!).
  */
-export function buildBackgroundPassenger({ gender = 'male', coatHex = '#5B5F68', pantsHex = '#2D3036', hairHex = '#3D2E27' } = {}) {
+export function buildBackgroundPassenger({
+  gender = 'male',
+  coatHex = '#5B5F68',
+  pantsHex = '#2D3036',
+  hairHex = '#3D2E27',
+  enableDynamicEyes = false
+} = {}) {
   const ch = buildStylizedCharacter(
     gender,
     {
@@ -1373,7 +1658,7 @@ export function buildBackgroundPassenger({ gender = 'male', coatHex = '#5B5F68',
       sole: '#1E1D1D',
       accent: '#8C7A6B'
     },
-    { includeAccessories: false }
+    { includeAccessories: false, enableDynamicEyes }
   );
   ch.parts.neuralHalo.visible = false;
   ch.parts.headMesh.userData.isCharacterHead = false;

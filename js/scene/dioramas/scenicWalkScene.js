@@ -23,7 +23,7 @@ import {
   createMeadowGrassTexture,
   createRoofTileTexture
 } from './dioramaMaterials.js?v=v22';
-import { buildQuirkyCompanion } from '../characterBuilder.js?v=v20';
+import { buildQuirkyCompanion } from '../characterBuilder.js?v=v21';
 
 export function buildScenicWalkScene() {
   const group = new THREE.Group();
