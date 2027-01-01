@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { LOBES_DATA, LOBES_ORDER } from '../data/lobesData.js?v=v15';
+import { LOBES_DATA, LOBES_ORDER } from '../data/lobesData.js?v=v25';
 
 const CEREBRAL_LOBES = ['frontal', 'parietal', 'temporal', 'occipital'];
 
@@ -207,14 +207,236 @@ export class BrainModel {
         this.cerebellumMesh.renderOrder = 2;
         this.rootGroup.add(this.cerebellumMesh);
       } else if (part === 'brainstem') {
+        // MRI referans sınır kutusuna (refBox) milimetrik hizalanmış, 3 anatomik bölümlü
+        // (Orta Beyin / Pons + Orta Serebellar Pedinküller / Medulla Oblongata) heykelsi beyin sapı!
+        geo.computeBoundingBox();
+        const anatStemGeo = this._buildAnatomicalBrainstemGeometry(geo.boundingBox);
         const mat = this._createPartMaterial('brainstem', false);
-        this.brainstemMesh = new THREE.Mesh(geo, mat);
+        this.brainstemMesh = new THREE.Mesh(anatStemGeo, mat);
         this.brainstemMesh.name = 'mri_brainstem';
         this.brainstemMesh.scale.setScalar(this._brainScale);
         this.brainstemMesh.renderOrder = 2;
         this.rootGroup.add(this.brainstemMesh);
       }
     });
+  }
+
+  /**
+   * Nöroanatomi atlası (Gray's Anatomy / Netter) oranlarına göre tek parça,
+   * kesintisiz ve anatomik yüzey detaylı 3B insan beyin sapı üretir:
+   *  - Üst (t ∈ [0.76, 1.00]): Orta Beyin (Mesencephalon) — önde iki serebral pedinkül
+   *    (crus cerebri) + interpedinküler fossa, arkada 4'lü tektum (superior & inferior kollikulus).
+   *  - Orta (t ∈ [0.44, 0.76]): Pons — karakteristik ön transvers şişkinlik, orta baziler oluk
+   *    (sulcus basilaris) ve beyinciğe uzanan orta serebellar pedinküller (brachium pontis).
+   *  - Alt (t ∈ [0.14, 0.44]): Medulla Oblongata — pontomedüller oluk, önde piramitler &
+   *    anterior median fissür, yanlarda oliver kabartılar (oliva), altta servikal omurilik geçişi.
+   */
+  _buildAnatomicalBrainstemGeometry(refBox) {
+    const cx = (refBox.min.x + refBox.max.x) * 0.5;
+    const cz = (refBox.min.z + refBox.max.z) * 0.5;
+    const refH = Math.max(0.32, refBox.max.y - refBox.min.y);
+    const refW = Math.max(0.16, refBox.max.x - refBox.min.x);
+    const refD = Math.max(0.16, refBox.max.z - refBox.min.z);
+
+    // Alt servikal geçişi hafifçe doğal uzatırken üst sınırı diensefalona tam kenetle
+    const yBot = refBox.min.y - refH * 0.08;
+    const yTop = refBox.max.y + refH * 0.02;
+    const totalH = yTop - yBot;
+    const baseRx = refW * 0.34;
+    const baseRz = refD * 0.34;
+
+    const uSegs = 72; // Çevresel çözünürlük (piramit, oliva, kollikulus & baziler oluk net!)
+    const vSegs = 68; // Dikey çözünürlük (pontomedüller & superior pontin oluklar net!)
+    const ringVerts = uSegs + 1;
+
+    const positions = [];
+    const colors = [];
+    const uvs = [];
+    const indices = [];
+
+    const gauss = (x, mu, sigma) => {
+      const d = (x - mu) / sigma;
+      return Math.exp(-0.5 * d * d);
+    };
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+    // Merkez eksen eğrisi: gerçek beyin sapı alttan üste doğru hafifçe öne (+Z) eğimlidir
+    const axisZ = (t) => {
+      const tilt = (t - 0.5) * refD * 0.42;
+      const ponsFwd = gauss(t, 0.61, 0.14) * refD * 0.12;
+      const cordBack = gauss(t, 0.05, 0.14) * -refD * 0.06;
+      return cz + tilt + ponsFwd + cordBack;
+    };
+
+    for (let iv = 0; iv <= vSegs; iv++) {
+      const t = iv / vSegs; // 0 = servikal omurilik geçişi, 1 = orta beyin üst sınırı
+      const y = yBot + t * totalH;
+      const az = axisZ(t);
+
+      // Uçlarda pürüzsüz kapalı kubbe (sıfır keskin kesik uç!)
+      const capBottom = Math.min(1, Math.pow(t / 0.035, 0.55));
+      const capTop = Math.min(1, Math.pow((1 - t) / 0.035, 0.55));
+      const capMul = iv === 0 || iv === vSegs ? 0.002 : Math.min(capBottom, capTop);
+
+      // Bölgesel temel en (rx) ve derinlik (rz) profili (Gray's Anatomy oranları)
+      const cordProf = 0.56 + 0.12 * clamp01(t / 0.16);
+      const medWiden = gauss(t, 0.34, 0.15) * 0.32;
+      const ponsEnv = gauss(t, 0.60, 0.125);
+      const midEnv = gauss(t, 0.88, 0.11);
+
+      // Keskin ama organik anatomik geçiş olukları
+      const pmSulcus = gauss(t, 0.445, 0.024); // Pontomedüller oluk
+      const spSulcus = gauss(t, 0.765, 0.022); // Superior pontin oluk
+
+      const rxBase = baseRx * (cordProf + medWiden + ponsEnv * 0.66 + midEnv * 0.34 - pmSulcus * 0.12 - spSulcus * 0.10);
+      const rzBase = baseRz * (cordProf * 0.90 + medWiden * 0.82 + ponsEnv * 0.56 + midEnv * 0.24 - pmSulcus * 0.14 - spSulcus * 0.10);
+
+      for (let iu = 0; iu <= uSegs; iu++) {
+        const u = iu / uSegs;
+        // theta = 0 -> +Z (ön/ventral), +PI/2 -> +X (sağ), PI -> -Z (arka/dorsal)
+        const theta = u * Math.PI * 2;
+        const sinT = Math.sin(theta);
+        const cosT = Math.cos(theta);
+        const absSin = Math.abs(sinT);
+        // Ön ve arka maskeler
+        const frontMask = Math.max(0, cosT);
+        const backMask = Math.max(0, -cosT);
+
+        // Açısal mesafe yardımcı fonksiyonu (radyan)
+        const angDiff = (a, b) => {
+          let d = a - b;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          return d;
+        };
+
+        let rModX = 0;
+        let rModZ = 0;
+        let aoVal = 0.76; // Vertex color R kanalı: sulkus & anatomik kabartı derinliği
+
+        // === 1. MEDULLA OBLONGATA & SERVİKAL GEÇİŞ (t ∈ [0.00, 0.45]) ===
+        const medZone = gauss(t, 0.29, 0.13);
+        const lowerZone = clamp01(1 - (t - 0.10) / 0.35);
+
+        // Anterior median fissür (ön orta dikey oluk)
+        const antMidline = gauss(angDiff(theta, 0), 0, 0.16);
+        const antFissure = antMidline * (medZone * 0.18 + lowerZone * 0.08);
+        rModZ -= antFissure;
+        aoVal -= antFissure * 1.45;
+
+        // Çift ön piramitler (Pyramids — theta ≈ ±0.38 rad)
+        const pyrAng = gauss(Math.abs(angDiff(theta, 0)), 0.38, 0.20);
+        const pyramids = pyrAng * gauss(t, 0.29, 0.115) * 0.22;
+        rModZ += pyramids;
+        aoVal += pyramids * 0.42;
+
+        // Çift yan oliver cisimcikler (Olives — theta ≈ ±0.92 rad, üst medulla)
+        const oliveAng = gauss(Math.abs(angDiff(theta, 0)), 0.92, 0.19);
+        const olives = oliveAng * gauss(t, 0.34, 0.068) * 0.21;
+        rModX += olives * 0.85;
+        rModZ += olives * 0.45;
+        aoVal += olives * 0.40;
+        // Preoliver oluk (piramit ile oliva arası ince çizgi)
+        const preOlive = gauss(Math.abs(angDiff(theta, 0)), 0.65, 0.09) * gauss(t, 0.33, 0.075) * 0.09;
+        rModZ -= preOlive;
+        aoVal -= preOlive * 1.4;
+
+        // Arka median sulkus & dördüncü ventrikül tabanı hafif düzleşmesi
+        const postMid = gauss(angDiff(theta, Math.PI), 0, 0.17);
+        const postSulcus = postMid * (lowerZone * 0.10 + medZone * 0.08);
+        rModZ -= postSulcus;
+        aoVal -= postSulcus * 1.2;
+
+        // === 2. PONS & ORTA SEREBELLAR PEDİNKÜLLER (t ∈ [0.44, 0.77]) ===
+        // Belirgin yuvarlak ön pons karnı (+Z çıkıntı)
+        const ponsBelly = Math.pow(frontMask, 1.35) * ponsEnv * 0.48;
+        rModZ += ponsBelly;
+        aoVal += ponsBelly * 0.32;
+
+        // Pons orta çizgisindeki baziler arter oluğu (Sulcus basilaris)
+        const basilarGroove = gauss(angDiff(theta, 0), 0, 0.21) * ponsEnv * 0.15;
+        rModZ -= basilarGroove;
+        aoVal -= basilarGroove * 1.55;
+
+        // Ponsun iki yanında beyinciğe (-Z, ±X) uzanan Orta Serebellar Pedinküller (Brachium pontis)
+        const mcpAng = gauss(Math.abs(angDiff(theta, Math.PI)), 1.02, 0.34); // theta ≈ ±2.12 rad (arka-yan)
+        const mcpEnv = gauss(t, 0.59, 0.105);
+        const mcpBridge = mcpAng * mcpEnv * 0.56;
+        rModX += mcpBridge * 0.78;
+        rModZ += mcpBridge * 0.82;
+        aoVal += mcpBridge * 0.16;
+
+        // Pontomedüller & superior pontin oluk derinleştirmesi (ön ve yanlarda net!)
+        const pmFront = pmSulcus * (0.35 + 0.65 * frontMask);
+        const spFront = spSulcus * (0.35 + 0.65 * frontMask);
+        rModZ -= (pmFront * 0.16 + spFront * 0.13);
+        aoVal -= (pmFront * 0.46 + spFront * 0.40);
+
+        // === 3. ORTA BEYİN / MESENCEPHALON (t ∈ [0.76, 1.00]) ===
+        // Önde yukarı doğru açılan çift Serebral Pedinkül (Crus cerebri — theta ≈ ±0.64 rad)
+        const crusAng = gauss(Math.abs(angDiff(theta, 0)), 0.62, 0.28);
+        const crusEnv = gauss(t, 0.89, 0.095);
+        const crus = crusAng * crusEnv * 0.34;
+        rModX += crus * 0.68;
+        rModZ += crus * 0.76;
+        aoVal += crus * 0.34;
+
+        // İki serebral pedinkül arasındaki derin İnterpedinküler Fossa (theta = 0)
+        const ipFossa = gauss(angDiff(theta, 0), 0, 0.26) * crusEnv * 0.30;
+        rModZ -= ipFossa;
+        aoVal -= ipFossa * 1.35;
+
+        // Arkada Tektum / Corpora Quadrigemina (2 üst + 2 alt kollikulus kabartısı!)
+        const colAng = gauss(Math.abs(angDiff(theta, Math.PI)), 0.42, 0.22);
+        const infCol = colAng * gauss(t, 0.815, 0.036) * 0.22;
+        const supCol = colAng * gauss(t, 0.905, 0.038) * 0.24;
+        const colMidGroove = gauss(angDiff(theta, Math.PI), 0, 0.13) * gauss(t, 0.86, 0.08) * 0.10;
+        rModZ += (infCol + supCol - colMidGroove);
+        aoVal += (infCol + supCol) * 0.50 - colMidGroove * 1.3;
+
+        // Arka pons / dördüncü ventrikül tavanı altında hafif içbükey geçiş
+        const fourthVent = Math.pow(backMask, 1.8) * gauss(t, 0.58, 0.12) * 0.10;
+        rModZ -= fourthVent;
+        aoVal -= fourthVent * 0.6;
+
+        // Hafif organik yüzey varyasyonu (aşırı geometrik görünümü kırar)
+        const subtleRipple = Math.sin(t * 42.0 + theta * 2.0) * 0.008 * ponsEnv;
+
+        const rx = Math.max(0.002, (rxBase * (1 + rModX + subtleRipple)) * capMul);
+        const rz = Math.max(0.002, (rzBase * (1 + rModZ + subtleRipple)) * capMul);
+
+        // Serebral pedinküller üstte hafifçe dışa (laterale) açılır
+        const peduncleSpread = crus * baseRx * 0.32 * Math.sign(sinT || 1);
+
+        const vx = cx + sinT * rx + peduncleSpread * capMul;
+        const vz = az + cosT * rz;
+
+        positions.push(vx, y, vz);
+        const cVal = clamp01(aoVal);
+        colors.push(cVal, cVal, cVal);
+        uvs.push(u, t);
+      }
+    }
+
+    for (let iv = 0; iv < vSegs; iv++) {
+      for (let iu = 0; iu < uSegs; iu++) {
+        const a = iv * ringVerts + iu;
+        const b = a + 1;
+        const c = (iv + 1) * ringVerts + iu;
+        const d = c + 1;
+        indices.push(a, b, d);
+        indices.push(a, d, c);
+      }
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    geom.computeBoundingSphere();
+    return geom;
   }
 
   /**
@@ -246,6 +468,7 @@ export class BrainModel {
       uFatigue: { value: 0 },
       uTranslucent: { value: 0 },
       uIsDark: { value: 1 },
+      uAnyActive: { value: 0 },
       uActiveWeights: { value: [0, 0, 0, 0] },
       uHoverWeights: { value: [0, 0, 0, 0] },
       uLobeColors: {
@@ -301,6 +524,7 @@ export class BrainModel {
           uniform float uFatigue;
           uniform float uTranslucent;
           uniform float uIsDark;
+          uniform float uAnyActive;
           uniform float uActiveWeights[4];
           uniform float uHoverWeights[4];
           uniform vec3 uLobeColors[4];
@@ -411,11 +635,27 @@ export class BrainModel {
           float fatigueFlicker = 0.72 + 0.28 * sin(uTime * 5.2 + vAnatPos.x * 6.0);
           effectiveTint = mix(effectiveTint, fatigueTint * fatigueFlicker, frontalFatigueMask * 0.85);
 
-          // Pasif loblar "Beyin Nedir?" ekranındaki canlı anatomik pembe rengini %100 korur;
-          // yalnızca aktif seçili lob kendi rengiyle net ve canlı biçimde öne çıkar (hem koyu hem açık temada!)
-          float activeTintAmt = activeMask * (uIsDark > 0.5 ? 0.52 : 0.62) * (1.0 - uTranslucent * 0.35);
-          vec3 finalBase = mix(tissueColor, mix(tissueColor, effectiveTint, 0.76), activeTintAmt);
-          finalBase = mix(finalBase, hoverTint, hoverMask * 0.22);
+          // Açık temada seçili lobu çevre dokudan ilk bakışta ayır: pasif lobları nazikçe yumuşat,
+          // seçili lobu zengin doygun renk + sulkus sınır konturuyla belirgin biçimde öne çıkar!
+          float isLight = 1.0 - uIsDark;
+          float passiveMask = clamp(1.0 - activeMask, 0.0, 1.0) * uAnyActive * (1.0 - uTranslucent);
+          float luma = dot(tissueColor, vec3(0.299, 0.587, 0.114));
+          vec3 mutedTissue = mix(tissueColor, vec3(luma) * vec3(1.03, 0.96, 0.94), isLight * 0.48 + uIsDark * 0.16);
+          vec3 baseTissue = mix(tissueColor, mutedTissue, passiveMask);
+
+          // Lob geçiş sınırında net, ince kontur bandı (yalnızca renge bağlı kalmayan mimari seçim vurgusu!)
+          float lobeEdgeBand = smoothstep(0.06, 0.46, activeMask) * smoothstep(0.94, 0.50, activeMask);
+
+          float activeTintAmt = activeMask * (uIsDark > 0.5 ? 0.56 : 0.84) * (1.0 - uTranslucent * 0.32);
+          vec3 richActiveCol = mix(tissueColor * (isLight > 0.5 ? 0.86 : 1.0), effectiveTint, isLight > 0.5 ? 0.86 : 0.78);
+          // Koyu sulkus oluklarını seçili lobun kendi derin tonuyla koru (kıvrımlar açık modda da jilet gibi!)
+          vec3 activeShaded = richActiveCol * mix(0.46, 1.06, crevice);
+          vec3 finalBase = mix(baseTissue, activeShaded, activeTintAmt);
+          // Seçili lob sınırına ince koyu-doygun kontur çizgisi
+          finalBase = mix(finalBase, effectiveTint * (isLight > 0.5 ? 0.55 : 1.15), lobeEdgeBand * (isLight > 0.5 ? 0.62 : 0.25) * (1.0 - uTranslucent));
+          // Üzerine gelme (hover) seçili durumdan net biçimde ayrışır: hafif parlak önizleme tonu
+          float hoverOnly = clamp(hoverMask * (1.0 - activeMask * 0.85), 0.0, 1.0);
+          finalBase = mix(finalBase, mix(hoverTint, vec3(1.0), isLight * 0.18), hoverOnly * (isLight > 0.5 ? 0.34 : 0.24));
 
           // "İç Yapı" X-ray cam modunda da beynin doğal canlı rengini koruyup hafif mavimsi cam parıltısı ekle
           vec3 glassBase = mix(tissueColor * 0.85, vec3(0.48, 0.76, 0.98), 0.32);
@@ -500,11 +740,11 @@ export class BrainModel {
           float fatigueDim = 1.0 - lobeW[0] * uFatigue * 0.66;
           float calmSoft = 1.0 - uCalm * 0.22;
 
-          // Aktif lob üzerinde net, medikal kalitede kenar & yüzey ışıması (koyu + açık temada belirgin)
-          float themeGlowBoost = uIsDark > 0.5 ? 1.18 : 1.08;
+          // Aktif lob üzerinde net, medikal kalitede kenar & yüzey ışıması (açık temada konturlu + yüksek kontrastlı!)
+          float themeGlowBoost = uIsDark > 0.5 ? 1.18 : 0.82;
           float baseGlow =
             activeMask *
-            (0.34 + 0.62 * fresnel) *
+            (0.32 + 0.68 * fresnel) *
             (0.56 + 0.44 * crevice) *
             (0.76 + 0.48 * patternWave) *
             themeGlowBoost *
@@ -522,14 +762,18 @@ export class BrainModel {
             audioBoost *
             fatigueDim;
 
-          vec3 highlightCore = mix(effectiveTint, vec3(0.95, 0.98, 1.0), 0.36);
+          // Seçili lobun dış kenarında ve sınır çizgisinde kontrollü kontur parıltısı
+          float rimSelect = activeMask * pow(1.0 - ndotv, 1.95) * (0.55 + 0.25 * sin(uTime * 2.6));
+          float contourAccent = lobeEdgeBand * (uIsDark > 0.5 ? 0.42 : 0.36);
 
-          float hoverGlow = hoverMask * (0.14 + 0.26 * fresnel);
-          float softRim = fresnel * (uIsDark > 0.5 ? 0.10 : 0.05) * (1.0 - uTranslucent);
+          vec3 highlightCore = mix(effectiveTint, vec3(0.95, 0.98, 1.0), uIsDark > 0.5 ? 0.36 : 0.16);
+
+          float hoverGlow = hoverOnly * (0.16 + 0.36 * fresnel);
+          float softRim = fresnel * (uIsDark > 0.5 ? 0.10 : 0.04) * (1.0 - uTranslucent);
           vec3 glassRimCol = mix(vec3(0.42, 0.80, 1.0), vec3(1.0, 0.44, 0.58), uOverload * 0.70);
 
-          totalEmissiveRadiance += sssTint * sssWrap * (1.0 - uTranslucent) * (uIsDark > 0.5 ? 0.10 : 0.06);
-          totalEmissiveRadiance += effectiveTint * baseGlow * (1.0 - uTranslucent * 0.45);
+          totalEmissiveRadiance += sssTint * sssWrap * (1.0 - uTranslucent) * (uIsDark > 0.5 ? 0.10 : 0.05);
+          totalEmissiveRadiance += effectiveTint * (baseGlow + rimSelect * (uIsDark > 0.5 ? 0.42 : 0.52) + contourAccent) * (1.0 - uTranslucent * 0.45);
           totalEmissiveRadiance += highlightCore * veinGlow * (1.0 - uTranslucent * 0.45);
           totalEmissiveRadiance += hoverTint * hoverGlow;
           totalEmissiveRadiance += uRimColor * softRim;
@@ -538,7 +782,7 @@ export class BrainModel {
         );
     };
 
-    material.customProgramCacheKey = () => 'mri_pial_std_v29';
+    material.customProgramCacheKey = () => 'mri_pial_std_v30';
     return material;
   }
 
@@ -565,6 +809,7 @@ export class BrainModel {
       uAudio: { value: 0 },
       uCalm: { value: 0 },
       uIsDark: { value: 1 },
+      uAnyActive: { value: 0 },
       uAccentColor: { value: new THREE.Color(info.colorDark) },
       uDeepColor: { value: new THREE.Color(isCerebellum ? '#321515' : '#4E2E2B') },
       uLightColor: { value: new THREE.Color(isCerebellum ? '#B57B73' : '#AF8077') },
@@ -615,6 +860,7 @@ export class BrainModel {
           uniform float uAudio;
           uniform float uCalm;
           uniform float uIsDark;
+          uniform float uAnyActive;
           uniform vec3 uAccentColor;
           uniform vec3 uDeepColor;
           uniform vec3 uLightColor;
@@ -653,10 +899,19 @@ export class BrainModel {
 
           vec3 effectiveTint = mix(uAccentColor, uCalmColor, uCalm * 0.68);
 
-          // Pasifken %100 doğal anatomik renk korunur; aktifken lob rengiyle net biçimde parlar
-          float partTintAmt = uActive * (uIsDark > 0.5 ? 0.48 : 0.58);
-          diffuseColor.rgb = mix(tissue, mix(tissue, effectiveTint, 0.72), partTintAmt);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uAccentColor, uHover * 0.20);
+          // Açık temada başka bir lob seçiliyken pasif parça hafifçe sadeleşir; seçiliyken doygun renk & kenar vurgusuyla net ayrışır!
+          float isLight = 1.0 - uIsDark;
+          float passiveMask = clamp(1.0 - uActive, 0.0, 1.0) * uAnyActive;
+          float pLuma = dot(tissue, vec3(0.299, 0.587, 0.114));
+          vec3 mutedPart = mix(tissue, vec3(pLuma) * vec3(1.03, 0.96, 0.94), isLight * 0.46 + uIsDark * 0.14);
+          vec3 basePart = mix(tissue, mutedPart, passiveMask);
+
+          float partTintAmt = uActive * (uIsDark > 0.5 ? 0.52 : 0.82);
+          vec3 activePartCol = mix(tissue * (isLight > 0.5 ? 0.88 : 1.0), effectiveTint, isLight > 0.5 ? 0.84 : 0.74);
+          activePartCol *= mix(0.52, 1.06, detail);
+          diffuseColor.rgb = mix(basePart, activePartCol, partTintAmt);
+          float partHoverOnly = clamp(uHover * (1.0 - uActive * 0.85), 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(uAccentColor, vec3(1.0), isLight * 0.16), partHoverOnly * (isLight > 0.5 ? 0.32 : 0.22));
           `
         )
         .replace(
@@ -696,16 +951,17 @@ export class BrainModel {
           float wave = mix(0.68, 1.38, pow(max(0.0001, 0.5 + 0.5 * sin(vAnatPos.y * 9.5 - uTime * waveSpeed)), 2.2));
           float foliaGlow = (1.0 - detail) * uIsCerebellum * 0.56 * wave;
           float audioBoost = 1.0 + uAudio * 0.75;
-          float partGlowBoost = uIsDark > 0.5 ? 1.16 : 1.06;
+          float partGlowBoost = uIsDark > 0.5 ? 1.16 : 0.84;
+          float partRimSelect = uActive * pow(1.0 - ndotv, 1.95) * (0.55 + 0.25 * sin(uTime * 2.6));
 
-          totalEmissiveRadiance += effectiveTint * uActive * ((0.32 + 0.60 * fresnel) * wave + foliaGlow) * partGlowBoost * audioBoost;
-          totalEmissiveRadiance += uAccentColor * uHover * (0.14 + 0.26 * fresnel);
+          totalEmissiveRadiance += effectiveTint * (uActive * ((0.30 + 0.62 * fresnel) * wave + foliaGlow) * partGlowBoost + partRimSelect * (uIsDark > 0.5 ? 0.40 : 0.54)) * audioBoost;
+          totalEmissiveRadiance += uAccentColor * partHoverOnly * (0.16 + 0.34 * fresnel);
           totalEmissiveRadiance += uRimColor * fresnel * (uIsDark > 0.5 ? 0.08 : 0.04);
           `
         );
     };
 
-    material.customProgramCacheKey = () => `mri_part_std_${regionId}_v29`;
+    material.customProgramCacheKey = () => `mri_part_std_${regionId}_v30`;
     return material;
   }
 
@@ -975,6 +1231,9 @@ export class BrainModel {
       }
     }
 
+    const anyActiveTarget = this.activeRegions.size > 0 ? 1.0 : 0.0;
+    this._anyActiveCurrent = THREE.MathUtils.lerp(this._anyActiveCurrent ?? 0, anyActiveTarget, smooth);
+
     if (this.cerebrumUniforms) {
       this.cerebrumUniforms.uTime.value = elapsedTime;
       this.cerebrumUniforms.uAudio.value = this.audioEnergy;
@@ -984,6 +1243,7 @@ export class BrainModel {
       this.cerebrumUniforms.uOverload.value = this.overloadFactor;
       this.cerebrumUniforms.uFatigue.value = this.fatigueFactor;
       this.cerebrumUniforms.uTranslucent.value = showInner ? 1.0 : 0.0;
+      this.cerebrumUniforms.uAnyActive.value = this._anyActiveCurrent;
     }
 
     for (const [id, u] of [
@@ -1005,6 +1265,7 @@ export class BrainModel {
       u.uTime.value = elapsedTime;
       u.uActive.value = st.activeCurrent;
       u.uHover.value = st.hoverCurrent;
+      u.uAnyActive.value = this._anyActiveCurrent;
       u.uAudio.value = this.audioEnergy;
       u.uCalm.value = this.calmFactor;
     }

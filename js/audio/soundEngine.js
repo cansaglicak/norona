@@ -1,13 +1,16 @@
 /**
  * soundEngine.js
  * ------------------------------------------------------------
- * Harici MP3 dosyası gerektirmeyen, tamamen Web Audio API ile
- * sentezlenen sıcak lo-fi / ambiyans elektrik piyano motoru.
- * Gerçek zamanlı FFT (AnalyserNode) verisiyle 3D beyni ritme
- * duyarlı olarak besler.
+ * Harici telifli ses dosyası gerektirmeyen, tamamen Web Audio API ile
+ * üretilen sakin, huzurlu ve dinlendirici 72 BPM ambiyans / elektrik
+ * piyano motoru (Dm9 -> G13 -> Cmaj9 -> A9sus4).
+ *
+ * Gerçek zamanlı FFT (AnalyserNode) verisi ve yumuşak ritim nabzıyla
+ * hem 3D beynin işitsel/duygusal ağlarını hem de Metro karakterinin
+ * hareketlerini sıfır gecikmeyle senkronize eder.
  */
 
-// Sıcak caz/lo-fi akor dizisi: Dm9 -> G13 -> Cmaj9 -> A7sus4 (Hz)
+// Sakin, yumuşak caz/ambiyans akor dizisi: Dm9 -> G13 -> Cmaj9 -> A9sus4 (Hz)
 const CHORD_PROGRESSION = [
   [146.83, 220.0, 261.63, 329.63, 349.23], // Dm9
   [196.0, 246.94, 329.63, 349.23, 440.0],  // G13
@@ -15,11 +18,15 @@ const CHORD_PROGRESSION = [
   [110.0, 196.0, 246.94, 293.66, 392.0]    // A9sus4
 ];
 
-// Yumuşak pentatonik melodi notaları (Hz)
+// Huzurlu, dikkat dağıtmayan pentatonik keçe piyano melodisi (Hz)
 const MELODY_NOTES = [
   523.25, 587.33, 659.25, 783.99, 880.0, 659.25, 587.33, 523.25,
   440.0, 523.25, 659.25, 587.33, 523.25, 392.0, 440.0, 523.25
 ];
+
+// 72 BPM -> her dörtlük vuruş 0.8333 sn, her sekizlik adım 0.4167 sn (416 ms)
+const BEAT_SEC = 60 / 72;
+const BAR_SEC = BEAT_SEC * 4;
 
 export class SoundEngine {
   constructor() {
@@ -29,14 +36,30 @@ export class SoundEngine {
     this.freqData = null;
 
     this.isPlaying = false;
+    this.isAudible = false;
     this.isMuted = false;
     this.stepIndex = 0;
     this.timerId = null;
     this.smoothEnergy = 0;
+    this.elapsedMusicSec = 0;
+    this._playStartWall = 0;
     this.listeners = new Set();
 
-    // 72 BPM -> her sekizlik nota ~416 ms (rahatlatıcı, akıcı ritim)
+    // 72 BPM -> her sekizlik nota ~416 ms (sakin, rahatlatıcı ritim)
     this.stepIntervalMs = 416;
+
+    // Sıfır kare-başına çöp nesne (GC) için ön-ayrılmış durum & FFT önbellekleri
+    this._lastFftTs = -1;
+    this._rhythmState = {
+      isPlaying: false,
+      isAudible: false,
+      currentTime: 0,
+      energy: 0,
+      sway: 0,
+      beatPulse: 0,
+      eighthPulse: 0
+    };
+    this._spectrumBars = [];
   }
 
   _ensureContext() {
@@ -48,7 +71,7 @@ export class SoundEngine {
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = 0.0001;
 
-    // Sıcak lo-fi tonu için yumuşak alçak geçiren filtre
+    // Sıcak ve yumuşak tını için alçak geçiren filtre
     this.warmFilter = this.ctx.createBiquadFilter();
     this.warmFilter.type = 'lowpass';
     this.warmFilter.frequency.value = 2100;
@@ -87,6 +110,8 @@ export class SoundEngine {
 
     if (this.isPlaying) return;
     this.isPlaying = true;
+    this.isAudible = true;
+    this._playStartWall = performance.now() - this.elapsedMusicSec * 1000;
     this._applyGain(this.isMuted ? 0.0001 : 0.42, 0.35);
 
     this._scheduleStep();
@@ -94,9 +119,19 @@ export class SoundEngine {
     this._emit();
   }
 
+  async resume() {
+    return this.start();
+  }
+
+  pause() {
+    this.stop();
+  }
+
   stop() {
     if (!this.isPlaying) return;
+    this.elapsedMusicSec = this.getCurrentTime();
     this.isPlaying = false;
+    this.isAudible = false;
     if (this.timerId !== null) {
       clearInterval(this.timerId);
       this.timerId = null;
@@ -121,6 +156,13 @@ export class SoundEngine {
     this._emit();
   }
 
+  getCurrentTime() {
+    if (this.isPlaying) {
+      return Math.max(0, (performance.now() - this._playStartWall) / 1000);
+    }
+    return this.elapsedMusicSec;
+  }
+
   _applyGain(target, fadeSec) {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
@@ -139,7 +181,7 @@ export class SoundEngine {
       this._playWarmChord(CHORD_PROGRESSION[chordIdx], now, 3.1);
     }
 
-    // Yumuşak kalp atışı / lo-fi ritim vuruşu (Serebellum senkronu için)
+    // Yumuşak kalp atışı / lo-fi ritim vuruşu (Serebellum tempo senkronu için)
     if (step % 4 === 0 || step % 8 === 5) {
       this._playSoftPulseKick(now, step % 4 === 0 ? 0.28 : 0.14);
     }
@@ -161,7 +203,6 @@ export class SoundEngine {
 
       osc.type = 'triangle';
       subOsc.type = 'sine';
-      // Hafif organik akort kayması (mekanik olmayan canlı tını)
       osc.frequency.setValueAtTime(freq, startTime);
       subOsc.frequency.setValueAtTime(freq * 1.0018, startTime);
 
@@ -178,6 +219,11 @@ export class SoundEngine {
       subOsc.start(startTime + i * 0.018);
       osc.stop(startTime + duration + 0.05);
       subOsc.stop(startTime + duration + 0.05);
+      osc.onended = () => {
+        osc.disconnect();
+        subOsc.disconnect();
+        gain.disconnect();
+      };
     });
   }
 
@@ -196,6 +242,10 @@ export class SoundEngine {
 
     osc.start(startTime);
     osc.stop(startTime + duration + 0.05);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
   }
 
   _playSoftPulseKick(startTime, volume) {
@@ -214,6 +264,53 @@ export class SoundEngine {
 
     osc.start(startTime);
     osc.stop(startTime + 0.26);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  /**
+   * Aynı render karesinde getByteFrequencyData'nın 3 kez çağrılmasını önler (1x/kare önbellek).
+   */
+  _refreshFftIfNeeded() {
+    if (!this.analyser || !this.freqData) return;
+    const now = performance.now();
+    if (now - this._lastFftTs < 12) return;
+    this._lastFftTs = now;
+    this.analyser.getByteFrequencyData(this.freqData);
+  }
+
+  /**
+   * 3D Metro karakteri ve beyin görselleştirmesi için 72 BPM sakin ritim + canlı FFT durumu döner.
+   * Ön-ayrılmış nesneyi günceller (0 GC tahsisi!).
+   */
+  getRhythmState() {
+    const st = this._rhythmState;
+    const audible = Boolean(this.isPlaying && this.isAudible);
+    const curSec = this.getCurrentTime();
+    const energy = this.getEnergy();
+
+    st.isPlaying = audible;
+    st.isAudible = audible;
+    st.currentTime = curSec;
+    st.energy = energy;
+
+    if (!audible) {
+      st.sway = 0;
+      st.beatPulse = 0;
+      st.eighthPulse = 0;
+      return st;
+    }
+
+    const barPhase = (curSec % BAR_SEC) / BAR_SEC;
+    const beatPhase = (curSec % BEAT_SEC) / BEAT_SEC;
+    const eighthPhase = (curSec % (BEAT_SEC * 0.5)) / (BEAT_SEC * 0.5);
+
+    st.sway = Math.sin(barPhase * Math.PI * 2);
+    st.beatPulse = Math.exp(-beatPhase * 3.4);
+    st.eighthPulse = Math.exp(-eighthPhase * 4.2);
+    return st;
   }
 
   /**
@@ -221,11 +318,12 @@ export class SoundEngine {
    */
   getEnergy() {
     if (!this.isPlaying || !this.analyser || !this.freqData) {
-      this.smoothEnergy *= 0.9;
+      this.smoothEnergy *= 0.88;
+      if (this.smoothEnergy < 0.002) this.smoothEnergy = 0;
       return this.smoothEnergy;
     }
 
-    this.analyser.getByteFrequencyData(this.freqData);
+    this._refreshFftIfNeeded();
 
     // Bas ve orta frekansların ağırlıklı ortalaması (ritim + melodi tepkisi)
     let sum = 0;
@@ -237,7 +335,7 @@ export class SoundEngine {
 
     // Sessize alınmış olsa bile çalma modu açıksa hafif görsel nabız korunsun
     const effective = this.isMuted
-      ? 0.2 + 0.18 * Math.sin(performance.now() * 0.0045)
+      ? 0.18 + 0.16 * Math.sin(performance.now() * 0.0042)
       : raw;
 
     this.smoothEnergy += (effective - this.smoothEnergy) * 0.18;
@@ -245,28 +343,42 @@ export class SoundEngine {
   }
 
   getSpectrumBars(barCount = 16) {
-    const bars = new Array(barCount).fill(0.08);
-    if (!this.isPlaying) return bars;
-
-    if (this.isMuted || !this.analyser || !this.freqData) {
-      const t = performance.now() * 0.004;
-      return bars.map((_, i) => 0.14 + 0.22 * (Math.sin(t + i * 0.6) * 0.5 + 0.5));
+    if (this._spectrumBars.length !== barCount) {
+      this._spectrumBars = new Array(barCount).fill(0.08);
+    }
+    const bars = this._spectrumBars;
+    if (!this.isPlaying) {
+      for (let i = 0; i < barCount; i++) bars[i] = 0.08;
+      return bars;
     }
 
-    this.analyser.getByteFrequencyData(this.freqData);
+    if (!this.isMuted && this.analyser && this.freqData) {
+      this._refreshFftIfNeeded();
+      const step = Math.max(1, Math.floor(32 / barCount));
+      for (let i = 0; i < barCount; i++) {
+        const val = this.freqData[i * step] / 255;
+        bars[i] = Math.max(0.1, Math.min(1, val * 1.45));
+      }
+      return bars;
+    }
+
+    const t = performance.now() * 0.004;
     for (let i = 0; i < barCount; i++) {
-      const bin = Math.min(this.freqData.length - 1, Math.floor(i * 1.4) + 1);
-      bars[i] = Math.max(0.08, Math.min(1, (this.freqData[bin] / 255) * 1.85));
+      bars[i] = 0.18 + 0.25 * (0.5 + 0.5 * Math.sin(t + i * 0.55));
     }
     return bars;
   }
 
-  onChange(fn) {
-    this.listeners.add(fn);
+  onChange(cb) {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
   }
 
   _emit() {
-    const state = { isPlaying: this.isPlaying, isMuted: this.isMuted };
-    this.listeners.forEach((fn) => fn(state));
+    const state = {
+      isPlaying: this.isPlaying,
+      isMuted: this.isMuted
+    };
+    this.listeners.forEach((cb) => cb(state));
   }
 }
