@@ -125,17 +125,21 @@ Proje, harici ekran kartlarının yanı sıra dahili GPU’larda (*Intel UHD Gra
 
 ## Kurulum ve Çalıştırma
 
-Proje ES Modules ve `.glb` 3B modeller kullandığı için `index.html` dosyasını doğrudan çift tıklamak yerine yerel bir HTTP sunucusu (veya canlı demo linki) üzerinden açın.
+Proje ES Modules ve `.glb` 3B modeller kullandığı için `index.html` dosyasını doğrudan çift tıklamak yerine aşağıdaki canlı demo bağlantısını veya yerel bir HTTP sunucusunu kullanın.
 
-### 1. VS Code Live Server *(Python gerektirmez — Önerilen)*
+### 1. Canlı Demo *(GitHub Pages — Önerilen, Kurulum Gerektirmez)*
+Herhangi bir kurulum yapmadan doğrudan tarayıcıda tek tıkla açabilirsiniz:
+- **Canlı Uygulama:** [https://cansaglicak.github.io/norona/](https://cansaglicak.github.io/norona/)
+
+### 2. VS Code Live Server *(Yerel — Python gerektirmez)*
 1. Proje klasörünü **VS Code** ile açın.
 2. **Live Server** eklentisi kuruluysa sağ alttaki **Go Live** düğmesine (veya `index.html` dosyasına sağ tıklayıp **Open with Live Server**) tıklayın.
 
-### 2. Windows Tek Tık *(Python kuruluysa)*
+### 3. Windows Tek Tık *(Yerel — Python kuruluysa)*
 1. Proje klasöründeki `baslat.bat` dosyasına çift tıklayın.
 2. Uygulama otomatik olarak `http://localhost:8080` adresinde açılır.
 
-### 3. Terminal *(macOS / Linux / Windows)*
+### 4. Terminal *(macOS / Linux / Windows)*
 ```bash
 python -m http.server 8080
 ```
