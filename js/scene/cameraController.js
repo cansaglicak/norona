@@ -99,7 +99,19 @@ export class CameraController {
 
     this._bindFirstPersonListeners();
     this._applyFramingOffset();
-    window.addEventListener('resize', () => this._applyFramingOffset());
+    this._onViewportChange = () => this._applyFramingOffset();
+    window.addEventListener('resize', this._onViewportChange);
+    window.addEventListener('orientationchange', () => {
+      this._applyFramingOffset();
+      window.setTimeout(() => this._applyFramingOffset(), 140);
+    });
+    window.visualViewport?.addEventListener('resize', this._onViewportChange);
+  }
+
+  _getViewportSize() {
+    const w = Math.max(1, Math.round(this.domElement?.clientWidth || window.innerWidth || 360));
+    const h = Math.max(1, Math.round(this.domElement?.clientHeight || window.innerHeight || 640));
+    return { w, h };
   }
 
   _bindFirstPersonListeners() {
@@ -322,9 +334,9 @@ export class CameraController {
    * alt çekmecenin üstündeki görünür alana sığdırır.
    */
   _applyFramingOffset(animateShift = false) {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { w, h } = this._getViewportSize();
     const aspect = w / Math.max(1, h);
+    const isShortMobileLandscape = w < 768 && h <= 500 && w > h;
 
     if (w >= 1024) {
       this._baseFov = 38;
@@ -337,6 +349,13 @@ export class CameraController {
       this._currentShiftY = 0;
       this._targetShiftY = 0;
       const shiftX = Math.round(w * 0.145);
+      this.camera.setViewOffset(w, h, shiftX, 0, w, h);
+    } else if (isShortMobileLandscape) {
+      // Yatay telefon görünümünde panel sağ yana yaslanır; 3B sahneyi sol alana ortala
+      this._baseFov = 41;
+      this._currentShiftY = 0;
+      this._targetShiftY = 0;
+      const shiftX = Math.round(w * 0.165);
       this.camera.setViewOffset(w, h, shiftX, 0, w, h);
     } else {
       // Dikey telefon ekranlarında beynin ve 3B sahnelerin sağdan/soldan kesilmemesi için
@@ -694,16 +713,16 @@ export class CameraController {
       this.camera.updateProjectionMatrix();
     }
 
-    // Mobilde alt çekmece açılıp kapanırken 3D kadrajı pürüzsüz kaydır
-    if (window.innerWidth < 768 && Math.abs(this._targetShiftY - this._currentShiftY) > 0.4) {
+    // Mobilde (dikey modda) alt çekmece açılıp kapanırken 3D kadrajı pürüzsüz kaydır
+    const { w: vpW, h: vpH } = this._getViewportSize();
+    const isShortMobileLandscape = vpW < 768 && vpH <= 500 && vpW > vpH;
+    if (vpW < 768 && !isShortMobileLandscape && Math.abs(this._targetShiftY - this._currentShiftY) > 0.4) {
       const k = 1 - Math.exp(-Math.min(delta, 0.05) * 11);
       this._currentShiftY = THREE.MathUtils.lerp(this._currentShiftY, this._targetShiftY, k);
       if (Math.abs(this._targetShiftY - this._currentShiftY) <= 0.4) {
         this._currentShiftY = this._targetShiftY;
       }
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      this.camera.setViewOffset(w, h, 0, Math.round(this._currentShiftY), w, h);
+      this.camera.setViewOffset(vpW, vpH, 0, Math.round(this._currentShiftY), vpW, vpH);
       this.camera.updateProjectionMatrix();
     }
 

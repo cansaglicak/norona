@@ -229,13 +229,20 @@ export class SceneManager {
     // Tüm 3B modeller her kalite düzeyinde eksiksiz görünür kalır.
   }
 
+  _getViewportSize() {
+    const w = Math.max(1, Math.round(this.canvas?.clientWidth || window.innerWidth || 360));
+    const h = Math.max(1, Math.round(this.canvas?.clientHeight || window.innerHeight || 640));
+    return { w, h };
+  }
+
   _applyQualityProfile({ emit = true } = {}) {
     const preset = QUALITY_PRESETS[this.quality] || QUALITY_PRESETS.medium;
     this.isLowPowerGPU = preset.tier < 2;
     this.maxPixelRatio = preset.maxPixelRatio;
     this._currentPixelRatio = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
+    const { w, h } = this._getViewportSize();
     this.renderer.setPixelRatio(this._currentPixelRatio);
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer.setSize(w, h, false);
 
     document.documentElement.classList.toggle('perf-lite', preset.perfLite);
     if (this.ambientParticles) {
@@ -303,8 +310,9 @@ export class SceneManager {
         );
         if (nextPr < this._currentPixelRatio - 0.01) {
           this._currentPixelRatio = nextPr;
+          const { w, h } = this._getViewportSize();
           this.renderer.setPixelRatio(this._currentPixelRatio);
-          this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+          this.renderer.setSize(w, h, false);
         }
         if (this.ambientParticles && avgFps < 25) {
           this.ambientParticles.visible = false;
@@ -319,8 +327,9 @@ export class SceneManager {
           ceilingPr,
           Number((this._currentPixelRatio + 0.08).toFixed(2))
         );
+        const { w, h } = this._getViewportSize();
         this.renderer.setPixelRatio(this._currentPixelRatio);
-        this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+        this.renderer.setSize(w, h, false);
       }
     } else {
       this._slowStrikes = 0;
@@ -500,8 +509,9 @@ export class SceneManager {
       powerPreference: 'high-performance'
     });
 
+    const { w, h } = this._getViewportSize();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer.setSize(w, h, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
@@ -511,9 +521,10 @@ export class SceneManager {
   _initScene() {
     this.scene = new THREE.Scene();
 
+    const { w, h } = this._getViewportSize();
     this.camera = new THREE.PerspectiveCamera(
       38,
-      window.innerWidth / window.innerHeight,
+      w / h,
       0.03,
       420
     );
@@ -713,14 +724,19 @@ export class SceneManager {
 
   _bindEvents() {
     this._onResize = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+      const { w, h } = this._getViewportSize();
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxPixelRatio));
       this.renderer.setSize(w, h, false);
     };
+    this._onOrientationChange = () => {
+      this._onResize();
+      window.setTimeout(this._onResize, 140);
+    };
     window.addEventListener('resize', this._onResize);
+    window.addEventListener('orientationchange', this._onOrientationChange);
+    window.visualViewport?.addEventListener('resize', this._onResize);
 
     // Sekme arka plana alındığında GPU tüketimini durdur
     this._onVisibility = () => {
@@ -780,6 +796,8 @@ export class SceneManager {
   dispose() {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('orientationchange', this._onOrientationChange);
+    window.visualViewport?.removeEventListener('resize', this._onResize);
     document.removeEventListener('visibilitychange', this._onVisibility);
     window.removeEventListener('keydown', this._onKeyDown);
     if (this._hudEl && this._hudEl.parentNode) {

@@ -8,8 +8,8 @@
  */
 
 import * as THREE from 'three';
-import { SceneManager } from './scene/sceneManager.js?v=v31';
-import { CameraController } from './scene/cameraController.js?v=v38';
+import { SceneManager } from './scene/sceneManager.js?v=v32';
+import { CameraController } from './scene/cameraController.js?v=v39';
 import { BrainModel } from './scene/brainModel.js?v=v30';
 import { NeuralPulseSystem } from './scene/neuralPulse.js?v=v20';
 import { ActivityDiorama } from './scene/activityDiorama.js?v=v68';
@@ -18,7 +18,7 @@ import { SoundEngine } from './audio/soundEngine.js?v=calm7';
 import { PianoEngine } from './audio/pianoEngine.js?v=v5';
 import { ThemeManager } from './ui/themeManager.js?v=v39';
 import { BrainTooltip } from './ui/tooltip.js?v=v40';
-import { UIController } from './ui/uiController.js?v=v51';
+import { UIController } from './ui/uiController.js?v=v52';
 import { i18n } from './i18n/i18n.js?v=v39';
 
 const PREF_ONBOARDED_KEY = 'norona_onboarded_v1';
@@ -404,6 +404,7 @@ function setupPointerInteractions({
   let hoveredRegion = null;
   let hoveringHead = false;
   let hoveredInspectId = null;
+  const activeTouchIds = new Set();
 
   const updatePointerNdc = (event) => {
     const rect = canvas.getBoundingClientRect();
@@ -437,6 +438,15 @@ function setupPointerInteractions({
   };
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') {
+      activeTouchIds.add(e.pointerId);
+      if (activeTouchIds.size > 1) {
+        // İki parmakla yakınlaştırma (pinch-zoom) asla yanlışlıkla loba tıklama sayılmasın
+        isDragging = true;
+        tooltip.hide();
+        return;
+      }
+    }
     isDragging = false;
     downX = e.clientX;
     downY = e.clientY;
@@ -536,11 +546,19 @@ function setupPointerInteractions({
   });
 
   canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch') {
+      activeTouchIds.delete(e.pointerId);
+    }
     if (diveTransition.isTransitioning()) return;
     canvas.style.cursor = hoveredRegion || hoveringHead || hoveredInspectId ? 'pointer' : 'grab';
-    if (isDragging) return;
+    if (isDragging) {
+      if (e.pointerType === 'touch' && activeTouchIds.size === 0) {
+        isDragging = false;
+      }
+      return;
+    }
 
-    const tapSlop = e.pointerType === 'touch' ? 12 : 6;
+    const tapSlop = e.pointerType === 'touch' ? 14 : 6;
     const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
     if (dist <= tapSlop) {
       if (uiController.isViewingActivityDiorama()) {
@@ -561,6 +579,20 @@ function setupPointerInteractions({
         }
       }
     }
+  });
+
+  const clearTouchPointer = (e) => {
+    if (e.pointerType === 'touch') {
+      activeTouchIds.delete(e.pointerId);
+      if (activeTouchIds.size === 0) isDragging = false;
+    }
+  };
+  window.addEventListener('pointerup', clearTouchPointer);
+  window.addEventListener('pointercancel', clearTouchPointer);
+
+  canvas.addEventListener('pointercancel', (e) => {
+    clearTouchPointer(e);
+    tooltip.hide();
   });
 
   canvas.addEventListener('pointerleave', () => {

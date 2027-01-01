@@ -381,7 +381,7 @@ export class UIController {
 
       // Mobilde tutamacı parmakla canlı 1:1 sürükleme (aşağı indir / yukarı aç / genişlet)
       this.btnPanelToggle.addEventListener('pointerdown', (e) => {
-        if (window.innerWidth > 767) return;
+        if (!this._isMobilePortrait()) return;
         dragActive = true;
         hasDragged = false;
         startY = e.clientY;
@@ -468,7 +468,7 @@ export class UIController {
         this.panelContent.addEventListener(
           'touchstart',
           (e) => {
-            if (window.innerWidth > 767 || e.touches.length !== 1) return;
+            if (!this._isMobilePortrait() || e.touches.length !== 1) return;
             if (this.panelContent.scrollTop <= 1) {
               touchStartY = e.touches[0].clientY;
               touchStartX = e.touches[0].clientX;
@@ -496,7 +496,7 @@ export class UIController {
       }
 
       window.addEventListener('resize', () => {
-        if (window.innerWidth > 767) {
+        if (!this._isMobilePortrait()) {
           this.sidePanel.classList.remove('is-dragging');
           this.sidePanel.style.transform = '';
         }
@@ -747,6 +747,9 @@ export class UIController {
     this.panelContent.querySelectorAll('[data-study-focus]').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.studyFocus === this.activeStudyFocus);
     });
+    if (this._isMobilePortrait() && nextFocus !== 'overview') {
+      this._setMobileDrawerState('collapsed');
+    }
   }
 
   // =========================================================================
@@ -898,6 +901,9 @@ export class UIController {
       this._syncFloatingActionButtons();
       this._setCanvasHint(i18n.t(this._getActivityHintKey()));
       this._renderScenarioPanel();
+      if (this._isMobilePortrait() && this.reelsBreakActive) {
+        this._setMobileDrawerState('collapsed');
+      }
     } else {
       if (this.breathingActive) {
         this._stopBreathingExercise();
@@ -1256,6 +1262,7 @@ export class UIController {
     this._breathPhaseText = this.panelContent.querySelector('#breath-phase');
     this._breathCounterText = this.panelContent.querySelector('#breath-counter');
     this._syncMobileHandleMeta();
+    this._scrollActiveChipIntoView('.scenario-tabs .scenario-pill.is-active');
 
     // Senaryo seçimi
     this.panelContent.querySelectorAll('[data-scenario-id]').forEach((btn) => {
@@ -1632,6 +1639,7 @@ export class UIController {
     `;
 
     this._syncMobileHandleMeta();
+    this._scrollActiveChipIntoView('.growth-tabs .scenario-pill.is-active');
 
     this.panelContent.querySelectorAll('[data-growth-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1767,6 +1775,7 @@ export class UIController {
         this._applyExploreLobe(btn.dataset.lobeSelect, true);
       });
     });
+    this._scrollActiveChipIntoView('.lobe-chips-grid .lobe-chip.is-active');
   }
 
   refreshThemeColors() {
@@ -1809,6 +1818,21 @@ export class UIController {
       this._renderActiveFlowPill(this._getIntroSteps()[this.introIndex].highlightRegions);
     }
     this._syncMobileHandleMeta();
+  }
+
+  _isMobilePortrait() {
+    if (window.innerWidth > 767) return false;
+    if (window.innerHeight <= 500 && window.innerWidth > window.innerHeight) return false;
+    return true;
+  }
+
+  _scrollActiveChipIntoView(selector) {
+    if (window.innerWidth > 767 || !this.panelContent) return;
+    const activeEl = this.panelContent.querySelector(selector);
+    if (!activeEl) return;
+    requestAnimationFrame(() => {
+      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    });
   }
 
   _setMobileDrawerState(state) {

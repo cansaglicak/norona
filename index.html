@@ -2,8 +2,11 @@
 <html lang="tr" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f1622" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>NÖRONA — İnsan Beyni Etkileşimli Atlası</title>
   <meta
     name="description"
@@ -39,9 +42,9 @@
   />
 
   <!-- Düzenli Modüler Stil Dosyaları -->
-  <link rel="stylesheet" href="./css/theme.css?v=v27" />
-  <link rel="stylesheet" href="./css/layout.css?v=v36" />
-  <link rel="stylesheet" href="./css/components.css?v=v43" />
+  <link rel="stylesheet" href="./css/theme.css?v=v28" />
+  <link rel="stylesheet" href="./css/layout.css?v=v38" />
+  <link rel="stylesheet" href="./css/components.css?v=v45" />
 
   <!-- Yerel, Çevrimdışı Çalışabilen Three.js Import Map -->
   <script type="importmap">
@@ -136,14 +139,14 @@
 
     <nav class="mode-nav" role="tablist" data-i18n-aria="navAria" aria-label="Uygulama bölümleri">
       <button type="button" class="mode-btn is-active" data-mode-btn="intro" role="tab" aria-selected="true">
-        <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="mode-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9"></circle>
           <path d="M12 8v4l2.5 2.5"></path>
         </svg>
         <span data-i18n="navIntro">Beyin Nedir?</span>
       </button>
       <button type="button" class="mode-btn" data-mode-btn="explore" role="tab" aria-selected="false">
-        <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="mode-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
           <polyline points="2 12 12 17 22 12"></polyline>
           <polyline points="2 17 12 22 22 17"></polyline>
@@ -151,14 +154,14 @@
         <span data-i18n="navExplore">Lobları Keşfet</span>
       </button>
       <button type="button" class="mode-btn" data-mode-btn="scenarios" role="tab" aria-selected="false">
-        <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="mode-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4"></circle>
           <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"></path>
         </svg>
         <span data-i18n="navScenarios">Günlük Hayat</span>
       </button>
       <button type="button" class="mode-btn" data-mode-btn="growth" role="tab" aria-selected="false">
-        <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="mode-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
           <polyline points="16 7 22 7 22 13"></polyline>
         </svg>
@@ -179,24 +182,24 @@
 
       <button type="button" class="theme-btn" id="btn-theme" data-mode="dark" aria-label="Açık atlas temasına geç">
         <!-- Güneş İkonu -->
-        <svg class="theme-icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="theme-icon icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4"></circle>
           <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
         </svg>
         <!-- Ay İkonu -->
-        <svg class="theme-icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="theme-icon icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
         </svg>
         <span class="theme-label">Açık Tema</span>
       </button>
 
       <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-expanded="false" aria-controls="mobile-nav-drawer" data-i18n-aria="mobileMenuOpenAria" aria-label="Menüyü aç">
-        <svg class="menu-icon icon-hamburger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="menu-icon icon-hamburger" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="4" y1="7" x2="20" y2="7"></line>
           <line x1="4" y1="12" x2="20" y2="12"></line>
           <line x1="4" y1="17" x2="20" y2="17"></line>
         </svg>
-        <svg class="menu-icon icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="menu-icon icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="18" y1="6" x2="6" y2="18"></line>
           <line x1="6" y1="6" x2="18" y2="18"></line>
         </svg>
@@ -211,14 +214,14 @@
       <div class="mobile-drawer-label" data-i18n="mobileMenuSections">Bölümler</div>
       <div class="mobile-drawer-links" role="tablist">
         <button type="button" class="mobile-nav-item is-active" data-mode-btn="intro" data-close-drawer role="tab" aria-selected="true">
-          <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="mode-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9"></circle>
             <path d="M12 8v4l2.5 2.5"></path>
           </svg>
           <span data-i18n="navIntro">Beyin Nedir?</span>
         </button>
         <button type="button" class="mobile-nav-item" data-mode-btn="explore" data-close-drawer role="tab" aria-selected="false">
-          <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="mode-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
             <polyline points="2 12 12 17 22 12"></polyline>
             <polyline points="2 17 12 22 22 17"></polyline>
@@ -226,14 +229,14 @@
           <span data-i18n="navExplore">Lobları Keşfet</span>
         </button>
         <button type="button" class="mobile-nav-item" data-mode-btn="scenarios" data-close-drawer role="tab" aria-selected="false">
-          <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="mode-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"></path>
           </svg>
           <span data-i18n="navScenarios">Günlük Hayat</span>
         </button>
         <button type="button" class="mobile-nav-item" data-mode-btn="growth" data-close-drawer role="tab" aria-selected="false">
-          <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="mode-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
             <polyline points="16 7 22 7 22 13"></polyline>
           </svg>
@@ -286,7 +289,7 @@
         </span>
         <span class="panel-handle-action">
           <span class="panel-handle-action-text" id="panel-handle-action-text" data-i18n="panelSlideDown">Aşağı İndir</span>
-          <svg class="panel-handle-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="panel-handle-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
         </span>
@@ -305,7 +308,7 @@
       <span class="dive-cta-label" data-i18n="diveFloatingCta">Beynin İçine Gir →</span>
     </button>
     <button type="button" class="break-floating-cta" id="btn-reels-break-floating" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
       </svg>
       <span class="break-cta-label" data-i18n="reelsBreakFloatingBtn">Ara Ver</span>
@@ -340,7 +343,7 @@
   <div class="canvas-hud">
     <div class="hud-bar">
       <button type="button" class="hud-btn" id="btn-xray" aria-pressed="false" data-i18n-title="hudXrayTitle" title="İç limbik sistemi görmek için dış korteksi şeffaflaştır">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
           <circle cx="12" cy="12" r="3"></circle>
         </svg>
@@ -348,7 +351,7 @@
       </button>
 
       <button type="button" class="hud-btn" id="btn-rotate" aria-pressed="false" data-i18n-title="hudRotateTitle" title="Otomatik döndürmeyi aç veya kapat">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
           <path d="M21 3v6h-6"></path>
         </svg>
@@ -356,7 +359,7 @@
       </button>
 
       <button type="button" class="hud-btn" id="btn-reset" data-i18n-title="hudResetTitle" title="Kamera açısını başlangıca al">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
         </svg>
@@ -364,7 +367,7 @@
       </button>
 
       <button type="button" class="hud-btn" id="btn-quick-mute" hidden data-i18n-title="hudSoundTitle" title="Sesi aç veya kapat">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
           <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
           <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
@@ -385,6 +388,6 @@
   </div>
 
   <!-- Uygulama Ana Modülü -->
-  <script type="module" src="./js/main.js?v=v75"></script>
+  <script type="module" src="./js/main.js?v=v76"></script>
 </body>
 </html>
