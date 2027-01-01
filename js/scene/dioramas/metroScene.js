@@ -28,8 +28,17 @@ import {
   createAsphaltRoadTexture,
   createFabricTexture,
   buildRealisticCityCar
-} from './dioramaMaterials.js?v=v17';
-import { buildBackgroundPassenger } from '../characterBuilder.js?v=v2';
+} from './dioramaMaterials.js?v=v22';
+import {
+  buildBackgroundPassenger,
+  bakeCharacterHands,
+  solveArmIK,
+  computeHandRollForWorldPalm
+} from '../characterBuilder.js?v=v20';
+import {
+  batchStaticMeshes,
+  freezeStaticMatrices
+} from '../renderOptimizer.js?v=v1';
 
 export function buildMetroScene() {
   const group = new THREE.Group();
@@ -69,8 +78,8 @@ export function buildMetroScene() {
         .replace(
           '#include <dithering_fragment>',
           `
-          float mfX = smoothstep(22.0, 42.5, abs(vMetroWPos.x));
-          float mfZ = smoothstep(22.0, 44.0, abs(vMetroWPos.z));
+          float mfX = smoothstep(38.0, 68.0, abs(vMetroWPos.x));
+          float mfZ = smoothstep(42.0, 78.0, abs(vMetroWPos.z));
           float mFog = clamp(max(mfX, mfZ), 0.0, 1.0);
           mFog = mFog * mFog * (3.0 - 2.0 * mFog);
           gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizonCol, mFog);
@@ -78,7 +87,7 @@ export function buildMetroScene() {
           `
         );
     };
-    mat.customProgramCacheKey = () => `${mat.type}_metro_horizon_v28`;
+    mat.customProgramCacheKey = () => `${mat.type}_metro_horizon_v30`;
     return mat;
   }
 
@@ -190,9 +199,9 @@ export function buildMetroScene() {
   ];
   const GANGWAYS = [-8.00, -3.40, 3.40, 8.00];
 
-  // --- 1. 360° ŞEHİR GECE GÖKYÜZÜ KUBBESİ + YUMUŞAK UFUK SİSİ BANDI ---
+  // --- 1. 360° ŞEHİR GECE GÖKYÜZÜ KUBBESİ + UZAK METROPOL GÖKDELEN HALKASI (0 gri boş duvar!) ---
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(68, 36, 20),
+    new THREE.SphereGeometry(156, 36, 20),
     new THREE.MeshBasicMaterial({
       map: skyTex,
       side: THREE.BackSide,
@@ -203,21 +212,21 @@ export function buildMetroScene() {
   skyDome.renderOrder = -10;
   group.add(skyDome);
 
-  // Ufuk hizasında binaların eridiği akşam sisi halkası (üstte gökyüzüne yumuşakça açılır)
+  // Yumuşak uzak ufuk sis halkası (r = 136m — binaların ardında doğal gece atmosferi!)
   const mistCanvas = document.createElement('canvas');
   mistCanvas.width = 4;
   mistCanvas.height = 128;
   const mctx = mistCanvas.getContext('2d');
   const mGrad = mctx.createLinearGradient(0, 0, 0, 128);
-  mGrad.addColorStop(0.0, 'rgba(20, 27, 41, 0.0)');
-  mGrad.addColorStop(0.32, 'rgba(20, 27, 41, 0.45)');
-  mGrad.addColorStop(0.55, 'rgba(20, 27, 41, 1.0)');
-  mGrad.addColorStop(1.0, 'rgba(20, 27, 41, 1.0)');
+  mGrad.addColorStop(0.0, 'rgba(16, 22, 36, 0.0)');
+  mGrad.addColorStop(0.50, 'rgba(16, 22, 36, 0.25)');
+  mGrad.addColorStop(0.82, 'rgba(16, 22, 36, 0.78)');
+  mGrad.addColorStop(1.0, 'rgba(16, 22, 36, 1.0)');
   mctx.fillStyle = mGrad;
   mctx.fillRect(0, 0, 4, 128);
   const mistTex = new THREE.CanvasTexture(mistCanvas);
   const horizonMistRing = new THREE.Mesh(
-    new THREE.CylinderGeometry(52, 52, 42, 36, 1, true),
+    new THREE.CylinderGeometry(136, 136, 54, 40, 1, true),
     new THREE.MeshBasicMaterial({
       map: mistTex,
       transparent: true,
@@ -225,9 +234,32 @@ export function buildMetroScene() {
       depthWrite: false
     })
   );
-  horizonMistRing.position.set(0, 12, 0);
+  horizonMistRing.position.set(0, 14, 0);
   horizonMistRing.renderOrder = -9;
   group.add(horizonMistRing);
+
+  // 360° sabit uzak İstanbul metropol silueti (akan ön binaların arkasında derin ışıklı gökdelenler!)
+  // 28 kule materyal bazında kayıpsız birleştirilir (28 -> 4 draw call, %100 aynı geometri!)
+  const farSkylineGroup = new THREE.Group();
+  const farSkyRoofMat = createPhysicalMat('#141926', 0.90, 0.04);
+  const farMetroMats = [
+    new THREE.MeshBasicMaterial({ map: bldgTex5 }),
+    new THREE.MeshBasicMaterial({ map: bldgTex4 }),
+    new THREE.MeshBasicMaterial({ map: bldgTex3 })
+  ];
+  for (let si = 0; si < 28; si++) {
+    const ang = (si / 28) * Math.PI * 2;
+    const sr = 76 + (si % 4) * 9;
+    const sw = 10 + (si % 3) * 3;
+    const sd = 10 + ((si + 1) % 2) * 2.5;
+    const sh = 24 + (si % 5) * 6;
+    const sm = farMetroMats[si % farMetroMats.length];
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), [sm, sm, farSkyRoofMat, farSkyRoofMat, sm, sm]);
+    tower.position.set(Math.cos(ang) * sr, STREET_Y + sh * 0.5, Math.sin(ang) * sr);
+    farSkylineGroup.add(tower);
+  }
+  batchStaticMeshes(farSkylineGroup);
+  group.add(farSkylineGroup);
 
   // --- 2. SABİT SÜREKLİ HAT BİLEŞENLERİ (Şehir Zemini, Paralel Bulvarlar, Raylar, Viyadük Tabliyesi) ---
   const TILE_LEN = 22.0;
@@ -237,7 +269,7 @@ export function buildMetroScene() {
   ballastTex.repeat.set(35, 1);
 
   const cityGround = new THREE.Mesh(
-    new THREE.CircleGeometry(65, 44),
+    new THREE.CircleGeometry(142, 48),
     applyHorizonFade(createPhysicalMat('#1A1E28', 0.94, 0.0))
   );
   cityGround.rotation.x = -Math.PI / 2;
@@ -477,7 +509,7 @@ export function buildMetroScene() {
     crossCar.position.set(8.2 + (dirZ > 0 ? -1.15 : 1.15), STREET_Y + 0.06, carInitZ);
     crossCar.rotation.y = dirZ > 0 ? 0 : Math.PI;
     tile.add(crossCar);
-    tileCrossCars.push({ mesh: crossCar, z: carInitZ, dir: dirZ, speed: 4.5 + (ti % 2) * 0.7 });
+    tileCrossCars.push({ mesh: crossCar, tile, z: carInitZ, dir: dirZ, speed: 4.5 + (ti % 2) * 0.7 });
 
     // 6. Mağaza önü geniş kaldırımda yürüyen yayalar (|z| = 10.4, x ∈ [-8.5, +3.8] — ASLA yola/binaya girmez!)
     [
@@ -492,10 +524,13 @@ export function buildMetroScene() {
       });
       ped.root.position.set(pd.initX, STREET_Y + 0.14, pd.zSide * 10.35);
       ped.root.rotation.y = pd.dirX > 0 ? Math.PI / 2 : -Math.PI / 2;
+      bakeCharacterHands(ped);
       tile.add(ped.root);
       tilePedestrians.push({
         ch: ped,
+        tile,
         x: pd.initX,
+        z: pd.zSide * 10.35,
         dirX: pd.dirX,
         speed: 0.78 + pi * 0.14,
         phase: ti * 1.4 + pi * 2.1
@@ -503,6 +538,8 @@ export function buildMetroScene() {
     });
 
     applyHorizonFadeToSubtree(tile);
+    // Şehir bloğundaki ~65 statik opak parçayı materyal bazında kayıpsız birleştir (araç & yayalar dinamik kalır!)
+    batchStaticMeshes(tile);
     group.add(tile);
     worldTiles.push(tile);
   }
@@ -531,6 +568,8 @@ export function buildMetroScene() {
   });
 
   // --- 4. 5 VAGON TABANLARI, 10 BOJİ & DÖNEN 40 ÇELİK TEKERLEK ---
+  const trainStaticGroup = new THREE.Group();
+  const bogiesGroup = new THREE.Group();
   const spinningWheels = [];
   const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.11, 12);
   wheelGeo.rotateX(Math.PI / 2);
@@ -550,11 +589,12 @@ export function buildMetroScene() {
       [-0.72, 0.72].forEach((wz) => {
         const w = new THREE.Mesh(wheelGeo, steelMat);
         w.position.set(ax, -0.02, wz);
+        w.userData.dynamic = true;
         bGrp.add(w);
         spinningWheels.push(w);
       });
     });
-    group.add(bGrp);
+    bogiesGroup.add(bGrp);
   }
 
   CARRIAGES.forEach((car) => {
@@ -563,10 +603,10 @@ export function buildMetroScene() {
     // Taban yan duvarların ve kapı altlarının tamamını kapatacak genişlikte (0mm kapı altı boşluğu!)
     const fl = new THREE.Mesh(new THREE.BoxGeometry(len + 0.06, 0.12, CABIN_D + 0.26), floorMat);
     fl.position.set(cx, -0.06, 0);
-    group.add(fl);
+    trainStaticGroup.add(fl);
     const ch = new THREE.Mesh(new THREE.BoxGeometry(len + 0.06, 0.22, CABIN_D + 0.24), outerShellMat);
     ch.position.set(cx, -0.22, 0);
-    group.add(ch);
+    trainStaticGroup.add(ch);
     buildBogie(car.x0 + 1.05);
     buildBogie(car.x1 - 1.05);
 
@@ -576,20 +616,24 @@ export function buildMetroScene() {
       [-halfD + 0.16, halfD - 0.16].forEach((z) => {
         const strip = new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.008, 0.14), yellowStripMat);
         strip.position.set(dx, 0.005, z);
-        group.add(strip);
+        trainStaticGroup.add(strip);
       });
     });
   });
+
+  batchStaticMeshes(bogiesGroup);
+  group.add(bogiesGroup);
 
   GANGWAYS.forEach((gx) => {
     // Vagon tabanının 4mm altından geçerek sıfır boşluk & sıfır Z-fighting sağlayan körük tabanı
     const gangFloor = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.12, 1.92), darkMetalMat);
     gangFloor.position.set(gx, -0.064, 0);
-    group.add(gangFloor);
+    trainStaticGroup.add(gangFloor);
     const turntable = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.014, 18), steelMat);
     turntable.position.set(gx, 0.009, 0);
-    group.add(turntable);
+    trainStaticGroup.add(turntable);
   });
+  group.add(trainStaticGroup);
 
   // --- 5. 5 VAGON SIFIR BOŞLUKLU YAN DUVARLAR & M2 YEŞİL DIŞ ŞERİDİ ---
   function buildSideWall(zSign) {
@@ -734,6 +778,7 @@ export function buildMetroScene() {
       }
     });
 
+    batchStaticMeshes(wallGroup);
     group.add(wallGroup);
     return wallGroup;
   }
@@ -875,9 +920,11 @@ export function buildMetroScene() {
       dp.leftArm.elbow.rotation.set(-0.55, 0, 0.06);
       dp.rightArm.shoulder.rotation.set(-0.72, 0, 0.10);
       dp.rightArm.elbow.rotation.set(-0.58, 0, -0.06);
+      bakeCharacterHands(frontDriver);
       cabGrp.add(frontDriver.root);
     }
 
+    batchStaticMeshes(cabGrp);
     group.add(cabGrp);
     return cabGrp;
   }
@@ -938,17 +985,19 @@ export function buildMetroScene() {
       ceilingGroup.add(topRib);
     }
   });
+  batchStaticMeshes(ceilingGroup);
   group.add(ceilingGroup);
 
   // --- 8. TUTUNMA DİREKLERİ, ASKILAR & 5 VAGON YOLCULARI ---
   const mainPole = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, CABIN_H, 16), steelMat);
   mainPole.position.set(0.10, CABIN_H / 2, 0.28);
+  mainPole.userData.dynamic = true;
   group.add(mainPole);
 
   function addVerticalPole(x, z) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, CABIN_H, 12), steelMat);
     pole.position.set(x, CABIN_H / 2, z);
-    group.add(pole);
+    trainStaticGroup.add(pole);
     return pole;
   }
 
@@ -970,13 +1019,14 @@ export function buildMetroScene() {
       const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, len, 8), steelMat);
       rail.rotation.z = Math.PI / 2;
       rail.position.set(cx, 2.08, rz);
-      group.add(rail);
+      trainStaticGroup.add(rail);
 
       const handleCount = ci === 2 ? 6 : 2;
       for (let hi = 0; hi < handleCount; hi++) {
         const hx = car.x0 + 0.65 + (hi / Math.max(1, handleCount - 1)) * (car.x1 - car.x0 - 1.3);
         const pivot = new THREE.Group();
         pivot.position.set(hx, 2.08, rz);
+        pivot.userData.dynamic = true;
         const strap = new THREE.Mesh(strapGeo, darkMetalMat);
         strap.position.set(0, -0.11, 0);
         pivot.add(strap);
@@ -1008,19 +1058,24 @@ export function buildMetroScene() {
     if (withBook) {
       p.leftArm.shoulder.rotation.set(-0.68, 0.24, 0.14);
       p.leftArm.elbow.rotation.set(-0.92, 0, -0.18);
+      p.leftArm.setHandPose?.('book', 1.0);
       p.rightArm.shoulder.rotation.set(-0.68, -0.24, -0.14);
       p.rightArm.elbow.rotation.set(-0.92, 0, 0.18);
+      p.rightArm.setHandPose?.('book', 1.0);
       const book = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.024, 0.14), createPhysicalMat('#A85B46', 0.72));
       book.position.set(0, -0.22, 0.08);
       p.leftArm.elbow.add(book);
     } else {
       p.leftArm.shoulder.rotation.set(-0.36, 0.15, 0.10);
       p.leftArm.elbow.rotation.set(-0.95, 0, -0.18);
+      p.leftArm.setHandPose?.('deskRest', 1.0);
       p.rightArm.shoulder.rotation.set(-0.36, -0.15, -0.10);
       p.rightArm.elbow.rotation.set(-0.95, 0, 0.18);
+      p.rightArm.setHandPose?.('deskRest', 1.0);
     }
+    bakeCharacterHands(ch);
     group.add(ch.root);
-    animatedPassengers.push({ parts: p, mode: withBook ? 'book' : 'look', phase: x * 0.7 });
+    animatedPassengers.push({ parts: p, x, z, mode: withBook ? 'book' : 'look', phase: x * 0.7 });
   }
 
   function placeStandingPolePassenger({ x, z, rotY, gender, coatHex, pantsHex, hairHex, pole }) {
@@ -1031,16 +1086,21 @@ export function buildMetroScene() {
     p.hips.position.set(0, 0.84, 0);
     p.leftArm.shoulder.rotation.set(-0.10, 0, -0.08);
     p.leftArm.elbow.rotation.set(-0.22, 0, 0);
+    p.leftArm.setHandPose?.('relaxed', 1.0);
     p.rightArm.shoulder.rotation.set(-0.46, 0, 0.36);
     p.rightArm.elbow.rotation.set(-1.30, 0, 0.05);
+    p.rightArm.setHandPose?.('grip', 1.0);
     group.add(ch.root);
     if (pole) {
-      const hp = new THREE.Vector3();
+      // Dikey çelik direği doğrudan kapalı avuç-parmak halkasının merkezine hizala (0 bilek geçmesi!)
+      const hp = new THREE.Vector3(0, -0.040, 0.022);
       ch.root.updateMatrixWorld(true);
-      p.rightArm.hand.getWorldPosition(hp);
+      p.rightArm.hand.localToWorld(hp);
+      group.worldToLocal(hp);
       pole.position.set(hp.x, CABIN_H / 2, hp.z);
     }
-    animatedPassengers.push({ parts: p, mode: 'stand', phase: x * 0.5 });
+    bakeCharacterHands(ch);
+    animatedPassengers.push({ parts: p, x, z, mode: 'stand', phase: x * 0.5 });
   }
 
   placeSeatedPassenger({ x: 0.24, rotY: 0.08, gender: 'female', coatHex: '#7A675B', pantsHex: '#333842', hairHex: '#4A3226' });
@@ -1052,6 +1112,9 @@ export function buildMetroScene() {
   placeStandingPolePassenger({ x: 5.28, z: -0.22, rotY: -0.22, gender: 'female', coatHex: '#566E66', pantsHex: '#303640', hairHex: '#442D22', pole: rightCarPole });
   placeStandingPolePassenger({ x: -10.35, z: -0.24, rotY: 0.20, gender: 'female', coatHex: '#7B5F6B', pantsHex: '#2D3038', hairHex: '#38241C', pole: farLeftPole });
   placeStandingPolePassenger({ x: 9.85, z: -0.22, rotY: -0.18, gender: 'male', coatHex: '#4A5B52', pantsHex: '#2A2D34', hairHex: '#241D1A', pole: farRightPole });
+
+  // Direkler hizalandıktan sonra tüm statik taban, şasi, sarı şerit, ray ve direkleri kayıpsız birleştir!
+  batchStaticMeshes(trainStaticGroup);
 
   const soundWaves = [];
   for (let i = 0; i < 3; i++) {
@@ -1065,16 +1128,59 @@ export function buildMetroScene() {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18 + i * 0.08, 0.006, 8, 28), mat);
     ring.rotation.y = Math.PI / 5;
     ring.userData.offset = i * 0.33;
+    ring.userData.dynamic = true;
     group.add(ring);
     soundWaves.push(ring);
   }
 
+  freezeStaticMatrices(group);
+
+  const _cullSphere = new THREE.Sphere();
+  const _cullPt = new THREE.Vector3();
+  const isLocalInFrustum = (frustum, lx, ly, lz, radius) => {
+    if (!frustum) return true;
+    _cullPt.set(lx, ly, lz);
+    group.localToWorld(_cullPt);
+    _cullSphere.center.copy(_cullPt);
+    _cullSphere.radius = radius;
+    return frustum.intersectsSphere(_cullSphere);
+  };
+
   const _handPos = new THREE.Vector3();
   const _camLocal = new THREE.Vector3();
+  const _hpRestScene = new THREE.Vector3();
+  const _hpCupScene = new THREE.Vector3();
+  const _hpHandTarget = new THREE.Vector3();
+  const _hpHandSmooth = new THREE.Vector3(-0.46, 0.80, 0.02);
+  const _metroLeftPole = new THREE.Vector3(-0.78, -0.46, -0.34);
+  const _metroRightPole = new THREE.Vector3(0.68, -0.62, -0.44);
+  const _poleWristTarget = new THREE.Vector3();
+  const _poleActualCenter = new THREE.Vector3();
+  const _poleDesiredCenter = new THREE.Vector3();
+  const _poleErr = new THREE.Vector3();
+  const _inwardPalmDir = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.16).normalize();
+  // Sağ elin dikey metro direğini kavrarken avuç içi doğrudan gövdeye/direğe (-X yerel) bakar -> 4 parmak ve karşıt başparmak direği tam sarar!
+  const _polePalmDir = new THREE.Vector3(-1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.16).normalize();
+  let poleFixedX = 0.06;
+  let poleFixedZ = 0.30;
   let lastPoleGender = null;
+  let musicBlend = 0;
+  let smoothSway = 0;
+  let smoothPulse = 0;
+  let smoothEighth = 0;
+  let smoothHpTouch = 0;
+  let hpHandInited = false;
 
   return {
     group,
+    reset() {
+      musicBlend = 0;
+      smoothSway = 0;
+      smoothPulse = 0;
+      smoothEighth = 0;
+      smoothHpTouch = 0;
+      hpHandInited = false;
+    },
     cameraPreset: {
       position: [1.95, 1.34, 4.15],
       target: [-0.08, 0.92, -0.06]
@@ -1083,7 +1189,11 @@ export function buildMetroScene() {
       a: { color: '#FFF1DA', intensity: 1.55, distance: 16.0, decay: 1.2, pos: [0, 2.08, 0.1] },
       b: { color: '#FCEAD0', intensity: 0.85, distance: 14.0, decay: 1.3, pos: [11.5, 2.0, 0] }
     },
-    update(ch, delta, t, audioEnergy, opacity, camera) {
+    update(ch, delta, t, audioEnergy, opacity, camera, sceneManager, _cameraController, musicState = null) {
+      const dt = Math.min(delta, 0.05);
+      const frustum = sceneManager?.cameraFrustum || null;
+
+      let insideCabinFloorOccluded = false;
       if (camera) {
         _camLocal.copy(camera.position);
         group.worldToLocal(_camLocal);
@@ -1093,51 +1203,136 @@ export function buildMetroScene() {
         northWall.visible = showFullExterior || _camLocal.z > -halfD + 0.04;
         southWall.visible = showFullExterior || _camLocal.z < halfD - 0.04;
         ceilingGroup.visible = showFullExterior || _camLocal.y < CABIN_H - 0.04;
+
+        // Kamera tamamen opak vagon kabininin içindeyken tabanın altındaki 10 boji & 40 tekerlek görünmez!
+        insideCabinFloorOccluded =
+          Math.abs(_camLocal.x) < 12.1 &&
+          Math.abs(_camLocal.z) < halfD - 0.05 &&
+          _camLocal.y > 0.08 &&
+          _camLocal.y < CABIN_H - 0.05;
+        bogiesGroup.visible = !insideCabinFloorOccluded;
       }
 
+      // === SAKİN 72 BPM MÜZİK & ANİMASYON SENKRONİZASYONU ===
+      // Müzik durdurulduğunda/duraklatıldığında tüm ritmik hareketler ve görsel dalgalar yumuşakça durur!
+      const isMusicAudible = Boolean(musicState?.isAudible);
+      const blendRate = isMusicAudible ? 4.5 : 3.5;
+      musicBlend = THREE.MathUtils.lerp(musicBlend, isMusicAudible ? 1.0 : 0.0, 1 - Math.exp(-dt * blendRate));
+      if (musicBlend < 0.002 && !isMusicAudible) musicBlend = 0;
+
+      const rhythmAlpha = 1 - Math.exp(-dt * 11.0);
+      smoothSway = THREE.MathUtils.lerp(smoothSway, isMusicAudible ? (musicState.sway || 0) : 0, rhythmAlpha);
+      smoothPulse = THREE.MathUtils.lerp(smoothPulse, isMusicAudible ? (musicState.beatPulse || 0) : 0, rhythmAlpha);
+      smoothEighth = THREE.MathUtils.lerp(smoothEighth, isMusicAudible ? (musicState.eighthPulse || 0) : 0, rhythmAlpha);
+
       const p = ch.parts;
-      const railMicro = Math.sin(t * 11.0) * 0.0022;
-      const beat = Math.sin(t * 7.54) * 0.5 + 0.5;
+      const railMicro = Math.sin(t * 11.0) * 0.0020;
 
       ch.root.position.set(-0.24, railMicro, 0.0);
       ch.root.rotation.set(0, 0.16, 0);
 
       p.hips.position.set(0, 0.84, 0);
-      p.torso.rotation.set(0.015, -0.04, Math.sin(t * 2.0) * 0.006);
+      p.torso.rotation.set(
+        0.015 + smoothPulse * 0.012 * musicBlend,
+        -0.04 + smoothSway * 0.018 * musicBlend,
+        smoothSway * 0.016 * musicBlend + Math.sin(t * 1.9) * 0.004
+      );
       p.headPivot.rotation.set(
-        0.02 + beat * 0.028 + audioEnergy * 0.022,
-        0.06 + Math.sin(t * 0.7) * 0.05,
-        Math.sin(t * 3.77) * 0.015
+        0.016 + (smoothPulse * 0.042 + audioEnergy * 0.024) * musicBlend,
+        0.055 + Math.sin(t * 0.62) * 0.045 + smoothSway * 0.042 * musicBlend,
+        smoothSway * 0.036 * musicBlend
       );
 
+      // Sol ayak: yalnızca müzik çalarken 72 BPM temposuna hafifçe eşlik eder; durunca zemine tam düz basar!
       p.leftLeg.hip.rotation.set(-0.04, 0.06, -0.04);
       p.leftLeg.knee.rotation.set(0.05, 0, 0);
-      p.leftLeg.foot.rotation.set(-beat * 0.10 - audioEnergy * 0.08, 0, 0);
+      p.leftLeg.foot.rotation.set(-(smoothPulse * 0.095 + audioEnergy * 0.055) * musicBlend, 0, 0);
       p.rightLeg.hip.rotation.set(0.03, -0.05, 0.04);
       p.rightLeg.knee.rotation.set(0.03, 0, 0);
       p.rightLeg.foot.rotation.set(0, 0, 0);
 
-      p.leftArm.shoulder.rotation.set(-0.08, 0, -0.10);
-      p.leftArm.elbow.rotation.set(-0.26, 0, 0.04);
-
-      p.rightArm.shoulder.rotation.set(-0.48, 0.0, 0.38);
-      p.rightArm.elbow.rotation.set(-1.32, 0.0, 0.06);
-
+      // === SAĞ EL (3B IK + KAPALI DÖNGÜ KAVRAMA KİLİDİ): DİKEY METRO DİREĞİNİ TAM SARAR! ===
+      // Direk sabit ergonomik konuma yerleşir; her kare 2 geçişli IK ile kapalı avuç-parmak-başparmak
+      // halkasının merkezi (0, -0.042, 0.022) doğrudan direğin eksenine kilitlenir -> 0 kayma, 0 boşluk, 0 içe geçme!
       if (lastPoleGender !== ch.gender) {
         lastPoleGender = ch.gender;
-        p.torso.rotation.z = 0;
-        group.updateMatrixWorld(true);
-        ch.root.updateMatrixWorld(true);
-        p.rightArm.hand.getWorldPosition(_handPos);
-        group.worldToLocal(_handPos);
-        mainPole.position.set(_handPos.x, CABIN_H / 2, _handPos.z);
+        poleFixedX = ch.gender === 'female' ? 0.045 : 0.065;
+        poleFixedZ = 0.285;
+        mainPole.position.set(poleFixedX, CABIN_H / 2, poleFixedZ);
+      }
+      const gripHeightY = (ch.gender === 'female' ? 1.18 : 1.21) + railMicro;
+      _poleDesiredCenter.set(poleFixedX, gripHeightY, poleFixedZ);
+
+      // 1. Geçiş IK: bileği direğin 4.2cm gerisine ve hafif dışına konumlandır + avucu direğe yatay kilitle
+      // (Karakterin tüm matris ağacı karede yalnızca 1 kez güncellenir -> 5x -> 1x!)
+      group.updateMatrixWorld(false);
+      ch.root.updateMatrixWorld(true);
+
+      _poleWristTarget.set(poleFixedX + 0.018, gripHeightY + 0.006, poleFixedZ - 0.048);
+      solveArmIK(group, ch, p.rightArm, _poleWristTarget, 1, _metroRightPole, null, true);
+      const poleRoll1 = computeHandRollForWorldPalm(group, p.rightArm, _polePalmDir, -Math.PI * 0.5);
+      p.rightArm.setHandPose?.('poleGrip', 1.0, { roll: poleRoll1, pitch: 0.02 });
+
+      // 2. Geçiş kapalı döngü kilidi: yalnızca sağ kol alt ağacını güncelle, tüm karakteri yeniden gezme!
+      p.rightArm.shoulder.updateMatrixWorld(true);
+      _poleActualCenter.set(0, -0.044, 0.024);
+      p.rightArm.hand.localToWorld(_poleActualCenter);
+      group.worldToLocal(_poleActualCenter);
+      _poleErr.subVectors(_poleDesiredCenter, _poleActualCenter);
+      if (_poleErr.length() > 0.08) _poleErr.setLength(0.08);
+      _poleWristTarget.add(_poleErr);
+      solveArmIK(group, ch, p.rightArm, _poleWristTarget, 1, _metroRightPole, null, true);
+      const poleRoll2 = computeHandRollForWorldPalm(group, p.rightArm, _polePalmDir, -Math.PI * 0.5);
+      p.rightArm.setHandPose?.('poleGrip', 1.0, { roll: poleRoll2, pitch: 0.02 });
+
+      // === SOL EL (3B IK): ŞARKI ÇALARKEN KULAKLIK KAPAĞINA GERÇEK TEMASLA DOKUNUR, DURUNCA RAHATÇANA İNER ===
+      const trackSec = musicState?.currentTime || 0;
+      const phrasePhase = (trackSec % 13.33) / 13.33; // 4 ölçülük sakin müzikal cümle
+      let rawHpTouch = 0;
+      if (isMusicAudible && phrasePhase > 0.22 && phrasePhase < 0.72) {
+        const u = (phrasePhase - 0.22) / 0.50;
+        rawHpTouch = u < 0.24
+          ? (u / 0.24) * (u / 0.24) * (3 - 2 * (u / 0.24))
+          : u > 0.76
+            ? ((1 - u) / 0.24) * ((1 - u) / 0.24) * (3 - 2 * ((1 - u) / 0.24))
+            : 1.0;
+      }
+      smoothHpTouch = THREE.MathUtils.lerp(smoothHpTouch, rawHpTouch * musicBlend, 1 - Math.exp(-dt * 4.2));
+
+      _hpRestScene.set(-0.225, 0.78 + Math.sin(t * 1.4) * 0.004, 0.055);
+      ch.root.localToWorld(_hpRestScene);
+      group.worldToLocal(_hpRestScene);
+
+      const earPulse = (smoothPulse * 0.004 + smoothEighth * 0.002) * smoothHpTouch;
+      _hpCupScene.set(-0.242 - earPulse, -0.066 + smoothPulse * 0.003 * smoothHpTouch, 0.016);
+      p.headCenter.localToWorld(_hpCupScene);
+      group.worldToLocal(_hpCupScene);
+
+      _hpHandTarget.lerpVectors(_hpRestScene, _hpCupScene, smoothHpTouch);
+      _hpHandTarget.x -= Math.sin(smoothHpTouch * Math.PI) * 0.055;
+      _hpHandTarget.z += Math.sin(smoothHpTouch * Math.PI) * 0.065;
+
+      if (!hpHandInited) {
+        hpHandInited = true;
+        _hpHandSmooth.copy(_hpHandTarget);
+      } else {
+        _hpHandSmooth.lerp(_hpHandTarget, 1 - Math.exp(-dt * 12.0));
       }
 
-      if (frontDriver) {
+      solveArmIK(group, ch, p.leftArm, _hpHandSmooth, -1, _metroLeftPole, null, true);
+      const hpRoll = computeHandRollForWorldPalm(group, p.leftArm, _inwardPalmDir, Math.PI * 0.5);
+      p.leftArm.setHandPose?.(
+        smoothHpTouch > 0.25 ? 'headphone' : 'relaxed',
+        smoothHpTouch > 0.25 ? Math.min(1, smoothHpTouch * 1.25) : 1.0,
+        { roll: hpRoll, pitch: THREE.MathUtils.lerp(0.0, 0.08, smoothHpTouch) }
+      );
+
+      if (frontDriver && isLocalInFrustum(frustum, 13.0, 1.1, 0, 1.8)) {
         frontDriver.parts.headPivot.rotation.y = Math.sin(t * 0.6) * 0.08;
       }
 
       for (const ap of animatedPassengers) {
+        if (!isLocalInFrustum(frustum, ap.x, 1.0, ap.z, 1.4)) continue;
         if (ap.mode === 'book') {
           ap.parts.headPivot.rotation.x = 0.28 + Math.sin(t * 0.85 + ap.phase) * 0.03;
         } else if (ap.mode === 'look') {
@@ -1152,9 +1347,11 @@ export function buildMetroScene() {
       ballastTex.offset.x += (delta * trainSpeed) / (TRACK_LEN / 35);
       parallelRoadTex.offset.x += (delta * trainSpeed) / (TRACK_LEN / 18);
 
-      const wheelRot = delta * (trainSpeed / 0.24);
-      for (const w of spinningWheels) {
-        w.rotation.z -= wheelRot;
+      if (!insideCabinFloorOccluded) {
+        const wheelRot = delta * (trainSpeed / 0.24);
+        for (const w of spinningWheels) {
+          w.rotation.z -= wheelRot;
+        }
       }
 
       // 5 şehir bloğu (binalar, alt geçit yolları, kaldırımlar, ağaçlar, viyadük ayakları,
@@ -1165,6 +1362,7 @@ export function buildMetroScene() {
           tile.userData.x += WORLD_SPAN;
         }
         tile.position.x = tile.userData.x;
+        tile.userData._inView = isLocalInFrustum(frustum, tile.userData.x, 1.5, 0, 26.0);
       }
 
       // Alt geçit araçları kendi şeritlerinde Z boyunca ilerlerken tile ile birlikte -X'te kayar!
@@ -1173,8 +1371,8 @@ export function buildMetroScene() {
         if (tc.z > 20) tc.z = -20;
         if (tc.z < -20) tc.z = 20;
         tc.mesh.position.z = tc.z;
-        const wStep = (delta * tc.speed) / 0.21;
-        if (tc.mesh.userData.wheels) {
+        if (tc.tile.userData._inView && tc.mesh.userData.wheels) {
+          const wStep = (delta * tc.speed) / 0.21;
           for (const wh of tc.mesh.userData.wheels) wh.rotation.x += wStep;
         }
       }
@@ -1193,11 +1391,13 @@ export function buildMetroScene() {
           tp.ch.root.rotation.y = Math.PI / 2;
         }
         tp.ch.root.position.x = tp.x;
-        const st = Math.sin(t * 4.4 + tp.phase);
-        tp.ch.parts.leftLeg.hip.rotation.x = st * 0.42;
-        tp.ch.parts.rightLeg.hip.rotation.x = -st * 0.42;
-        tp.ch.parts.leftArm.shoulder.rotation.x = -st * 0.34;
-        tp.ch.parts.rightArm.shoulder.rotation.x = st * 0.34;
+        if (tp.tile.userData._inView && isLocalInFrustum(frustum, tp.tile.userData.x + tp.x, STREET_Y + 0.9, tp.z, 1.8)) {
+          const st = Math.sin(t * 4.4 + tp.phase);
+          tp.ch.parts.leftLeg.hip.rotation.x = st * 0.42;
+          tp.ch.parts.rightLeg.hip.rotation.x = -st * 0.42;
+          tp.ch.parts.leftArm.shoulder.rotation.x = -st * 0.34;
+          tp.ch.parts.rightArm.shoulder.rotation.x = st * 0.34;
+        }
       }
 
       // Paralel bulvardaki araçlar gerçek bağıl hızla (worldVx - trainSpeed) akar!
@@ -1207,21 +1407,30 @@ export function buildMetroScene() {
         if (pc.x < -52) pc.x += 104;
         if (pc.x > 52) pc.x -= 104;
         pc.mesh.position.x = pc.x;
-        const wStep = (delta * Math.abs(pc.worldVx)) / 0.21;
-        if (pc.mesh.userData.wheels) {
+        if (pc.mesh.userData.wheels && isLocalInFrustum(frustum, pc.x, STREET_Y + 0.6, pc.mesh.position.z, 2.2)) {
+          const wStep = (delta * Math.abs(pc.worldVx)) / 0.21;
           for (const wh of pc.mesh.userData.wheels) wh.rotation.x += wStep;
         }
       }
 
       for (const h of metroHandles) {
-        h.rotation.z = Math.sin(t * 2.2 + h.userData.phase) * 0.12;
+        if (isLocalInFrustum(frustum, h.position.x, h.position.y, h.position.z, 0.6)) {
+          h.rotation.z = Math.sin(t * 2.2 + h.userData.phase) * 0.12;
+        }
       }
 
+      // Kulaklık etrafındaki zarif işitsel-sinirsel ses dalgaları yalnızca müzik aktifken sakin tempoyla yayılır!
+      _handPos.set(0, 0, 0);
+      p.headCenter.localToWorld(_handPos);
+      group.worldToLocal(_handPos);
+      const waveVis = musicBlend > 0.015;
       for (const w of soundWaves) {
-        const prog = (t * 0.58 + w.userData.offset) % 1;
-        w.position.set(-0.24, 1.58 + railMicro, 0.0);
-        w.scale.setScalar(0.68 + prog * 1.05 + audioEnergy * 0.2);
-        w.material.opacity = Math.sin(prog * Math.PI) * (0.26 + audioEnergy * 0.34) * opacity;
+        w.visible = waveVis;
+        if (!waveVis) continue;
+        const prog = (t * 0.42 + w.userData.offset) % 1;
+        w.position.copy(_handPos);
+        w.scale.setScalar(0.66 + prog * 0.96 + smoothPulse * 0.12 + audioEnergy * 0.14);
+        w.material.opacity = Math.sin(prog * Math.PI) * (0.18 + smoothPulse * 0.16 + audioEnergy * 0.20) * musicBlend * opacity;
       }
     }
   };

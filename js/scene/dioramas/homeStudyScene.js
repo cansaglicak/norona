@@ -28,9 +28,10 @@ import {
   createBookSpineTexture,
   createClockDialTexture,
   createAsphaltRoadTexture,
+  createStudyCorkboardTexture,
   buildRealisticCityCar
-} from './dioramaMaterials.js?v=v18';
-import { buildBackgroundPassenger, buildQuirkyCompanion } from '../characterBuilder.js?v=v2';
+} from './dioramaMaterials.js?v=v22';
+import { buildBackgroundPassenger, buildQuirkyCompanion } from '../characterBuilder.js?v=v20';
 
 export function buildHomeStudyScene() {
   const group = new THREE.Group();
@@ -45,6 +46,7 @@ export function buildHomeStudyScene() {
   const ytTurevTex = createYoutubeTurevTexture();
   const clockDialTex = createClockDialTexture();
   const roadTex = createAsphaltRoadTexture();
+  const corkboardTex = createStudyCorkboardTexture();
 
   const floorMat = createPhysicalMat('#FFFFFF', 0.58, 0.04, { map: woodTex });
   const wallMat = createPhysicalMat('#EAE1D3', 0.86, 0.0);
@@ -74,9 +76,9 @@ export function buildHomeStudyScene() {
   const zMax = zMin + ROOM_D; // +1.85
   const zCenter = (zMin + zMax) * 0.5; // +0.20
 
-  // --- 1. 360° GÜNDÜZ GÖKYÜZÜ & GERÇEKÇİ MAHALLE SOKAĞI! ---
+  // --- 1. 360° GÜNDÜZ GÖKYÜZÜ & KESİNTİSİZ GERÇEKÇİ MAHALLE SOKAĞI (0 biten yol, 0 boş ufuk!) ---
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(28, 36, 20),
+    new THREE.SphereGeometry(108, 36, 20),
     new THREE.MeshBasicMaterial({
       map: daySkyTex,
       side: THREE.BackSide,
@@ -87,19 +89,35 @@ export function buildHomeStudyScene() {
   skyDome.renderOrder = -10;
   group.add(skyDome);
 
-  // Geniş yeşil mahalle zemini + gerçek asfalt mahalle sokağı + kaldırımlar!
+  // Geniş yeşil mahalle zemini + uzaklara kesintisiz uzanan asfalt mahalle sokağı + kaldırımlar!
   const yardGround = new THREE.Mesh(
-    new THREE.CircleGeometry(27, 44),
-    createPhysicalMat('#5D815A', 0.92, 0.0)
+    new THREE.CircleGeometry(98, 48),
+    createPhysicalMat('#5B8056', 0.92, 0.0)
   );
   yardGround.rotation.x = -Math.PI / 2;
   yardGround.position.set(0, -0.34, 0);
   group.add(yardGround);
 
-  // Pencerenin solundan geçen asfalt mahalle sokağı (Z boyunca uzanan cadde!)
+  // Uzak teğetsel yeşil gündüz tepeleri halkası (r = 76m -> 0 boş ufuk kenarı!)
+  const studyHillMat = createPhysicalMat('#6E9778', 0.94, 0.0);
+  for (let hi = 0; hi < 18; hi++) {
+    const ang = (hi / 18) * Math.PI * 2;
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(10, 12, 8), studyHillMat);
+    sh.scale.set(2.8, 0.85 + (hi % 3) * 0.22, 1.0);
+    sh.position.set(Math.cos(ang) * 76, -2.0, Math.sin(ang) * 76);
+    sh.rotation.y = Math.atan2(Math.cos(ang), Math.sin(ang));
+    group.add(sh);
+  }
+
+  // Pencerenin solundan ufka uzanan asfalt mahalle sokağı (116m kesintisiz!)
+  const longRoadTex = roadTex.clone();
+  longRoadTex.wrapS = THREE.RepeatWrapping;
+  longRoadTex.wrapT = THREE.RepeatWrapping;
+  longRoadTex.repeat.set(16, 1);
+  longRoadTex.needsUpdate = true;
   const streetRoad = new THREE.Mesh(
-    new THREE.PlaneGeometry(34, 4.2),
-    createPhysicalMat('#FFFFFF', 0.88, 0.02, { map: roadTex })
+    new THREE.PlaneGeometry(116, 4.2),
+    createPhysicalMat('#FFFFFF', 0.88, 0.02, { map: longRoadTex })
   );
   streetRoad.rotation.x = -Math.PI / 2;
   streetRoad.rotation.z = Math.PI / 2;
@@ -109,15 +127,15 @@ export function buildHomeStudyScene() {
   // Kaldırım taş şeritleri (yürüyen komşular & köpek gezdiren kişi bu kaldırımda yürür!)
   const sidewalkMat = createPhysicalMat('#C4BCB0', 0.86, 0.0);
   [-4.65, -9.55].forEach((sx) => {
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 32), sidewalkMat);
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 114), sidewalkMat);
     sw.position.set(sx, -0.30, 0);
     group.add(sw);
   });
 
-  // Sokak lambaları (kaldırım boyunca!)
+  // Sokak lambaları (cadde boyunca uzak mahallelere kadar!)
   const streetLampMat = createPhysicalMat('#2C3136', 0.45, 0.55);
   const lampBulbMat = new THREE.MeshBasicMaterial({ color: '#FFF4D4' });
-  [-6.0, 0.5, 6.8].forEach((lz) => {
+  [-32.0, -22.0, -13.5, -6.0, 0.5, 6.8, 14.5, 23.5, 33.0].forEach((lz) => {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 2.75, 8), streetLampMat);
     post.position.set(-5.05, 1.05, lz);
     group.add(post);
@@ -182,10 +200,25 @@ export function buildHomeStudyScene() {
     { x: -12.6, z: 2.3, w: 3.2, h: 3.3, d: 2.7, rotY: 0.0, tex: facadeWarmB, roof: roofSlate },
     { x: -12.4, z: 7.2, w: 3.1, h: 3.4, d: 2.6, rotY: -0.08, tex: facadeSage, roof: roofTerracotta },
     { x: -12.4, z: -7.4, w: 3.2, h: 3.2, d: 2.6, rotY: 0.06, tex: facadeSage, roof: roofSlate },
+    // Sokağın kuzey ve güney uzantısındaki devam eden komşu evler (0 kesik sokak!)
+    { x: -12.6, z: -13.2, w: 3.4, h: 3.6, d: 2.8, rotY: 0.0, tex: facadeWarmB, roof: roofTerracotta },
+    { x: -12.6, z: -19.5, w: 3.3, h: 3.4, d: 2.8, rotY: 0.04, tex: facadeWarmA, roof: roofSlate },
+    { x: -12.6, z: -26.5, w: 3.5, h: 3.8, d: 2.8, rotY: 0.0, tex: facadeSage, roof: roofTerracotta },
+    { x: -12.6, z: 13.0, w: 3.4, h: 3.5, d: 2.8, rotY: 0.0, tex: facadeWarmA, roof: roofSlate },
+    { x: -12.6, z: 19.4, w: 3.3, h: 3.6, d: 2.8, rotY: -0.04, tex: facadeWarmB, roof: roofTerracotta },
+    { x: -12.6, z: 26.2, w: 3.4, h: 3.5, d: 2.8, rotY: 0.0, tex: facadeSage, roof: roofSlate },
+    // Arka sokak sırası & uzak mahalle derinliği (x = -21..-26m)
+    { x: -22.5, z: -8.5, w: 4.2, h: 4.6, d: 3.4, rotY: 0.0, tex: facadeWarmB, roof: roofSlate },
+    { x: -22.5, z: 0.5, w: 4.4, h: 4.2, d: 3.4, rotY: 0.0, tex: facadeSage, roof: roofTerracotta },
+    { x: -22.5, z: 9.5, w: 4.2, h: 4.8, d: 3.4, rotY: 0.0, tex: facadeWarmA, roof: roofSlate },
+    { x: -22.5, z: -18.0, w: 4.2, h: 4.5, d: 3.4, rotY: 0.0, tex: facadeWarmA, roof: roofTerracotta },
+    { x: -22.5, z: 18.5, w: 4.2, h: 4.4, d: 3.4, rotY: 0.0, tex: facadeWarmB, roof: roofSlate },
     { x: 0.6, z: -10.8, w: 3.4, h: 3.5, d: 2.8, rotY: Math.PI / 2, tex: facadeWarmA, roof: roofTerracotta },
+    { x: 0.6, z: -18.5, w: 3.6, h: 3.6, d: 2.8, rotY: Math.PI / 2, tex: facadeSage, roof: roofSlate },
     { x: 9.8, z: -4.2, w: 3.2, h: 3.3, d: 2.7, rotY: Math.PI, tex: facadeWarmB, roof: roofSlate },
     { x: 10.2, z: 3.6, w: 3.3, h: 3.4, d: 2.7, rotY: Math.PI, tex: facadeSage, roof: roofTerracotta },
-    { x: 1.5, z: 10.8, w: 3.2, h: 3.3, d: 2.7, rotY: -Math.PI / 2, tex: facadeWarmA, roof: roofTerracotta }
+    { x: 1.5, z: 10.8, w: 3.2, h: 3.3, d: 2.7, rotY: -Math.PI / 2, tex: facadeWarmA, roof: roofTerracotta },
+    { x: 1.5, z: 18.5, w: 3.5, h: 3.5, d: 2.8, rotY: -Math.PI / 2, tex: facadeWarmB, roof: roofSlate }
   ];
 
   neighborHouses.forEach((h) => {
@@ -213,23 +246,19 @@ export function buildHomeStudyScene() {
     group.add(hGrp);
   });
 
-  // Gerçek 3D mahalle ağaçları (InstancedMesh yerine az sayıda organik çok-katmanlı ağaç!)
-  const extBarkMat = createPhysicalMat('#5B4232', 0.88, 0.0);
-  const extLeafA = createPhysicalMat('#4C7B50', 0.82, 0.0);
-  const extLeafB = createPhysicalMat('#659460', 0.80, 0.0);
-  const extLeafSun = createPhysicalMat('#81AC6A', 0.78, 0.0);
+  // Gerçek 3D mahalle ağaçları (mat fasetli organik yaprak tacı!)
+  const extBarkMat = createPhysicalMat('#5B4232', 0.92, 0.0);
+  const extLeafA = createPhysicalMat('#46764A', 0.92, 0.0, { flatShading: true });
+  const extLeafB = createPhysicalMat('#5B8C58', 0.92, 0.0, { flatShading: true });
+  const extLeafSun = createPhysicalMat('#73A062', 0.92, 0.0, { flatShading: true });
   const outdoorCanopies = [];
 
   const extTrees = [
-    [-10.4, -0.2, 1.25],
-    [-10.5, 4.6, 1.18],
-    [-10.3, -5.0, 1.15],
-    [-3.6, -5.8, 1.22],
-    [4.4, -6.4, 1.18],
-    [6.6, -0.8, 1.22],
-    [6.2, 4.8, 1.12],
-    [1.4, 6.8, 1.16],
-    [-3.4, 6.4, 1.14]
+    [-10.4, -0.2, 1.25], [-10.5, 4.6, 1.18], [-10.3, -5.0, 1.15],
+    [-10.5, -10.4, 1.22], [-10.5, -16.4, 1.20], [-10.5, 10.2, 1.24], [-10.5, 16.2, 1.18],
+    [-17.8, -5.2, 1.38], [-17.8, 5.4, 1.42], [-17.8, -14.0, 1.36], [-17.8, 14.5, 1.38],
+    [-3.6, -5.8, 1.22], [4.4, -6.4, 1.18], [6.6, -0.8, 1.22],
+    [6.2, 4.8, 1.12], [1.4, 6.8, 1.16], [-3.4, 6.4, 1.14]
   ];
   extTrees.forEach(([tx, tz, sc], idx) => {
     const tGrp = new THREE.Group();
@@ -248,7 +277,7 @@ export function buildHomeStudyScene() {
       [0.38, 0.14, -0.18, 0.48, extLeafSun],
       [0.08, 0.58, 0.14, 0.44, extLeafSun]
     ].forEach(([cx, cy, cz, cr, mat]) => {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 10, 8), mat);
+      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(cr, 1), mat);
       puff.position.set(cx, cy, cz);
       canopy.add(puff);
     });
@@ -499,7 +528,7 @@ export function buildHomeStudyScene() {
         ['Geometri', '#476A4B'],
         ['Diferansiyel', '#6B3D58'],
         ['Linux', '#2F3640'],
-        ['Git Rehber', '#964732']
+        ['Git Rehberi', '#964732']
       ]
     }
   ];
@@ -528,14 +557,39 @@ export function buildHomeStudyScene() {
   cabBack.userData.inspectId = 'bookshelf';
   inspectableTargets.push(cabBack);
 
-  // Mantar çalışma panosu
-  const corkBoard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 0.86), createPhysicalMat('#B8895C', 0.90));
-  corkBoard.position.set(halfW - 0.02, 1.32, 0.72);
-  eastWall.add(corkBoard);
-  ['#FCE7A2', '#F7C6B5', '#D6ECDF', '#F6F1E8'].forEach((nc, i) => {
-    const note = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.14, 0.13), createPhysicalMat(nc, 0.82));
-    note.position.set(halfW - 0.04, 1.40 - (i % 2) * 0.20, 0.46 + i * 0.18);
-    eastWall.add(note);
+  // Mantar çalışma panosu (Matematik, Fizik & Beyin Biyolojisi ders notlarıyla, yakınlaştırılabilir!)
+  const boardW = 0.94;
+  const boardH = 0.66;
+  const boardY = 1.32;
+  const boardZ = 0.74;
+
+  const corkFrame = new THREE.Mesh(new THREE.BoxGeometry(0.032, boardH + 0.05, boardW + 0.05), oakMat);
+  corkFrame.position.set(halfW - 0.02, boardY, boardZ);
+  corkFrame.userData.inspectId = 'corkboard';
+  eastWall.add(corkFrame);
+  inspectableTargets.push(corkFrame);
+
+  const corkFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(boardW, boardH),
+    createPhysicalMat('#FFFFFF', 0.86, 0.0, { map: corkboardTex })
+  );
+  corkFace.rotation.y = -Math.PI / 2;
+  corkFace.position.set(halfW - 0.038, boardY, boardZ);
+  corkFace.userData.inspectId = 'corkboard';
+  eastWall.add(corkFace);
+  inspectableTargets.push(corkFace);
+
+  // 4 ders kartının üstündeki renkli 3B raptiyeler
+  const pinGeo = new THREE.SphereGeometry(0.013, 8, 6);
+  [
+    [boardY + 0.275, boardZ - 0.22, '#D9433E'],
+    [boardY + 0.270, boardZ + 0.22, '#2F78B8'],
+    [boardY - 0.045, boardZ - 0.22, '#2E8C62'],
+    [boardY - 0.042, boardZ + 0.22, '#E09235']
+  ].forEach(([py, pz, col]) => {
+    const pin = new THREE.Mesh(pinGeo, createPhysicalMat(col, 0.35, 0.12));
+    pin.position.set(halfW - 0.044, py, pz);
+    eastWall.add(pin);
   });
 
   // CANLI ANALOG DUVAR SAATİ (Siteye giren kişinin gerçek sistem saatiyle döner!)
@@ -960,8 +1014,9 @@ export function buildHomeStudyScene() {
 
   const focusPresets = {
     overview: {
-      position: [2.20, 1.54, 2.90],
-      target: [-0.08, 0.88, 0.05]
+      // Kapalı oda duvarlarının tam içinde, masayı, laptopu, kitaplığı ve panoyu net gören kadraj
+      position: [1.46, 1.54, 1.50],
+      target: [-0.08, 0.90, 0.08]
     },
     laptop: {
       // Laptop ekranının tam karşısında, ders içeriğini cam gibi net gösteren yakın kadraj
@@ -971,7 +1026,12 @@ export function buildHomeStudyScene() {
     bookshelf: {
       // Yazılım & Matematik kitaplığının tam karşısında, tüm kitap isimlerini net okutan yakın kadraj
       position: [0.46, 1.12, -0.56],
-      target: [1.73, 1.12, -0.56]
+      target: [1.62, 1.12, -0.56]
+    },
+    corkboard: {
+      // Fizik, Matematik ve Beyin Biyolojisi ders notlarının tam karşısında yakın kadraj
+      position: [0.76, 1.32, 0.74],
+      target: [1.62, 1.32, 0.74]
     }
   };
 
@@ -982,25 +1042,27 @@ export function buildHomeStudyScene() {
     inspectableTargets,
     zoomProfile: {
       minDistance: 0.28,
-      maxDistance: 22.0,
-      enablePan: true,
-      zoomSpeed: 1.05
+      maxDistance: 3.15,
+      enablePan: false,
+      zoomSpeed: 0.95,
+      minPolarAngle: 0.40,
+      maxPolarAngle: Math.PI * 0.56,
+      // Kapalı oda kamera kilidi: mouse zoom out ile evin duvarları dışına çıkılamaz!
+      bounds: {
+        minX: -1.62,
+        maxX: 1.62,
+        minY: 0.42,
+        maxY: 2.18,
+        minZ: -1.18,
+        maxZ: 1.58
+      }
     },
     lightConfig: {
       a: { color: '#FFD08A', intensity: 1.85, distance: 4.8, decay: 1.6, pos: [-0.30, 1.12, 0.30] },
       b: { color: '#FFF3DA', intensity: 1.15, distance: 6.0, decay: 1.5, pos: [-1.40, 1.48, winZ] }
     },
-    update(ch, delta, t, _audioEnergy, opacity, camera) {
-      if (camera) {
-        _camLocal.copy(camera.position);
-        group.worldToLocal(_camLocal);
-        const showFullHouse = Math.hypot(_camLocal.x, _camLocal.z - zCenter) > 6.8;
-        northWall.visible = showFullHouse || _camLocal.z > zMin + 0.04;
-        southWall.visible = showFullHouse || _camLocal.z < zMax - 0.04;
-        westWall.visible = showFullHouse || _camLocal.x > -halfW + 0.04;
-        eastWall.visible = showFullHouse || _camLocal.x < halfW - 0.04;
-        ceilingGroup.visible = showFullHouse || _camLocal.y < ROOM_H - 0.04;
-      }
+    update(ch, delta, t, _audioEnergy, opacity) {
+      // Tüm 4 oda duvarı ve tavan daima kapalı kalır — yalnızca pencereden dışarıya bakılır!
 
       // === CANLI GERÇEK SAATLER (Hem analog duvar saati hem dijital masa saati!) ===
       const now = new Date();
@@ -1028,18 +1090,20 @@ export function buildHomeStudyScene() {
       p.rightLeg.knee.rotation.set(1.46, 0, 0);
       p.rightLeg.foot.rotation.set(0, 0, 0);
 
-      // Sol kol (izleyiciye göre sol, -X tarafı) masanın ÜSTÜNDE (y ~ 0.87) açık defteri tutar!
+      // Sol kol (izleyiciye göre sol, -X tarafı) avuç aşağı defteri sabitleyip tutar!
       p.leftArm.shoulder.rotation.set(-0.56, 0.12, -0.14);
       p.leftArm.elbow.rotation.set(-0.98, 0, 0.18);
+      p.leftArm.setHandPose?.('deskRest', 1.0);
 
-      // Sağ kol (+X tarafı) masanın ÜSTÜNDE kalemi zarifçe yazdırır (masanın içine girmez!)
+      // Sağ kol (+X tarafı) masanın ÜSTÜNDE kalemi üçlü anatomik kavrayışla zarifçe yazdırır!
       const writeWave = Math.sin(t * 4.6) * 0.038;
       p.rightArm.shoulder.rotation.set(-0.58 + writeWave * 0.3, -0.14, 0.14);
       p.rightArm.elbow.rotation.set(-0.98 + writeWave, 0, -0.22 + Math.cos(t * 2.8) * 0.035);
+      p.rightArm.setHandPose?.('pen', 1.0);
 
-      // Kalemi avuç içinde defter yüzeyine temiz dokunacak açıda tut
-      p.pencil.position.set(-0.02, -0.24, 0.035);
-      p.pencil.rotation.set(0.75, 0, 0.18);
+      // Kalem doğrudan rightArm.hand üçlü parmak yuvasında -> silgi başparmak sırtından dışa-yukarı çıkar, kıyafete ve deftere ASLA girmez!
+      p.pencil.position.set(0.022, -0.044, 0.014);
+      p.pencil.rotation.set(-0.98 + writeWave * 0.45, 0, -0.44);
 
       // === DIŞARIDAKİ SOKAKTA YÜRÜYEN KÖPEK GEZDİRİCİ & KOMŞU ===
       const dwZ = ((t * 0.55 + 8.0) % 16.0) - 8.0;
@@ -1050,8 +1114,10 @@ export function buildHomeStudyScene() {
       dp.leftLeg.hip.rotation.x = dwStride * 0.42;
       dp.rightLeg.hip.rotation.x = -dwStride * 0.42;
       dp.leftArm.shoulder.rotation.set(-dwStride * 0.35, 0, -0.06);
+      dp.leftArm.setHandPose?.('relaxed', 1.0);
       dp.rightArm.shoulder.rotation.set(-0.52, 0, 0.12);
       dp.rightArm.elbow.rotation.set(-0.35, 0, 0);
+      dp.rightArm.setHandPose?.('grip', 1.0);
 
       const dogTrot = Math.sin(t * 8.5);
       walkerDog.root.position.set(-4.42 + Math.sin(t * 1.4) * 0.06, -0.26 + Math.abs(Math.cos(t * 8.5)) * 0.025, dwZ + 0.78);

@@ -22,8 +22,8 @@ import {
   createGoldenSkyPanoramaTexture,
   createMeadowGrassTexture,
   createRoofTileTexture
-} from './dioramaMaterials.js?v=v17';
-import { buildQuirkyCompanion } from '../characterBuilder.js?v=v2';
+} from './dioramaMaterials.js?v=v22';
+import { buildQuirkyCompanion } from '../characterBuilder.js?v=v20';
 
 export function buildScenicWalkScene() {
   const group = new THREE.Group();
@@ -58,7 +58,7 @@ export function buildScenicWalkScene() {
 
   // --- 1. 360° ALTIN SAAT BOLU DAĞ GÖKYÜZÜ KUBBESİ ---
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(52, 36, 20),
+    new THREE.SphereGeometry(118, 36, 20),
     new THREE.MeshBasicMaterial({
       map: skyTex,
       side: THREE.BackSide,
@@ -590,10 +590,10 @@ export function buildScenicWalkScene() {
 
   function computeWideFollowPreset() {
     trailCurve.getPointAt(walkProgress, _walkPos);
-    // Geniş açılı Bolu Gölcük takip kadrajı: karakteri, köpeği, gölü ve Göl Evi'ni birlikte gösterir!
+    // Doğal göz hizasına yakın, karakteri, yoldaş köpeği, gölü ve Göl Evi'ni dengeli kadrajlayan açı!
     return {
-      position: [_walkPos.x + 3.4, 3.25, _walkPos.z + 8.6],
-      target: [_walkPos.x + 0.15, 0.85, _walkPos.z - 1.6]
+      position: [_walkPos.x + 2.85, 2.38, _walkPos.z + 6.45],
+      target: [_walkPos.x + 0.15, 0.96, _walkPos.z - 0.85]
     };
   }
 
@@ -650,8 +650,10 @@ export function buildScenicWalkScene() {
 
       p.leftArm.shoulder.rotation.set(-stride * 0.40, 0, -0.08);
       p.leftArm.elbow.rotation.set(-0.26 - Math.max(0, stride) * 0.20, 0, 0);
+      p.leftArm.setHandPose?.('relaxed', 1.0);
       p.rightArm.shoulder.rotation.set(stride * 0.40, 0, 0.08);
       p.rightArm.elbow.rotation.set(-0.26 - Math.max(0, -stride) * 0.20, 0, 0);
+      p.rightArm.setHandPose?.('relaxed', 1.0);
 
       // Yoldaş köpek ~0.9m arkasından aynı Gölcük kıyı parkurunda takip eder!
       const dogU = (walkProgress - 0.015 + 1) % 1;

@@ -11,6 +11,7 @@
  */
 
 import * as THREE from 'three';
+import { batchStaticMeshes, markShared } from '../renderOptimizer.js?v=v1';
 
 const textureCache = new Map();
 
@@ -29,6 +30,7 @@ function getCachedTexture(key, drawFn, width = 256, height = 256, repeatX = 1, r
   tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = 8;
   tex.needsUpdate = true;
+  markShared(tex);
   textureCache.set(key, tex);
   return tex;
 }
@@ -278,7 +280,7 @@ export function createNotebookPageTexture() {
       ctx.fillText("1) f(x) = xⁿ  →  f'(x) = n·xⁿ⁻¹", 68, 96);
       ctx.fillText("2) f(x) = x³  →  f'(x) = 3x²", 68, 128);
       ctx.fillText("3) (f·g)' = f'·g + f·g'", 68, 160);
-      ctx.fillText("4) f'(a) = lim (f(x)-f(a))/(x-a)", 68, 220);
+      ctx.fillText("4) f'(a) = lim(x→a) [f(x)−f(a)]/(x−a)", 68, 220);
 
       ctx.fillStyle = '#2F6A52';
       ctx.font = 'bold 17px "Comic Sans MS", sans-serif';
@@ -1169,9 +1171,9 @@ export function createYoutubeTurevTexture() {
       ctx.stroke();
       ctx.fillText("f'(x) = 3x²", vx + 320, vy + 178);
 
-      // 3. satır: 1. türev tanım kuralı : lim(x->a) (f(x) - f(a)) / (x - a)
+      // 3. satır: 1. Türev Tanım Kuralı: lim(x→a) (f(x) − f(a)) / (x − a)
       ctx.font = 'bold 22px "Comic Sans MS", "Segoe Print", sans-serif';
-      ctx.fillText('1. türev tanım kuralı :', vx + 44, vy + 254);
+      ctx.fillText('1. Türev Tanım Kuralı:', vx + 44, vy + 254);
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(vx + 44, vy + 266);
@@ -1225,7 +1227,7 @@ export function createYoutubeTurevTexture() {
       ctx.fillStyle = '#F1F1F1';
       ctx.font = 'bold 17px "Plus Jakarta Sans", Arial, sans-serif';
       ctx.fillText(
-        'Calculus-I : Türevin Tanım Kuralları (Definition Rules)(www.buders.com)',
+        'Calculus I: Türevin Tanım Kuralları (Definition Rules) · buders.com',
         18,
         558,
         vw
@@ -1273,10 +1275,10 @@ export function createYoutubeTurevTexture() {
       // 5. Sağ Sütun: Düzenli Önerilen Ders Videoları (tam ekran içine sığacak şekilde maxWidth'li!)
       ctx.textAlign = 'left';
       const recs = [
-        ['Calculus-I : Limit Tanımı', 'BUders Boğaziçiliden', '18:42', '#FFFFFF', '#0B1F8C', 'lim f(x)'],
-        ['Türev Alma Kuralları - 2', 'BUders Boğaziçiliden', '22:15', '#FFFFFF', '#0B1F8C', "(f·g)'"],
+        ['Calculus I: Limit Tanımı', 'BUders Boğaziçiliden', '18:42', '#FFFFFF', '#0B1F8C', 'lim f(x)'],
+        ['Türev Alma Kuralları – 2', 'BUders Boğaziçiliden', '22:15', '#FFFFFF', '#0B1F8C', "(f·g)'"],
         ['Zincir Kuralı (Chain Rule)', 'BUders Boğaziçiliden', '16:08', '#FFFFFF', '#0B1F8C', 'dy/dx'],
-        ['Lineer Cebir : Matrisler', 'BUders Boğaziçiliden', '24:30', '#FFFFFF', '#1A5238', 'det(A)'],
+        ['Lineer Cebir: Matrisler', 'BUders Boğaziçiliden', '24:30', '#FFFFFF', '#1A5238', 'det(A)'],
         ['Three.js ile 3D WebGL', 'Web Programlama', '19:50', '#1B2538', '#FFBE4F', '3D Web']
       ];
       recs.forEach(([title, ch, dur, bg, fg, formula], idx) => {
@@ -1543,110 +1545,129 @@ export function createPhysicalMat(hex, roughness = 0.72, metalness = 0.04, extra
 
 // --- ORTAK GERÇEKÇİ 3D ŞEHİR OTOMOBİLİ (4 LASTİK + ALÜMİNYUM JANT + CAM + TAMPON + AYNA + FAR/STOP!) ---
 let _carAssets = null;
+const _carPaintMatCache = new Map();
+
 function getSharedCarAssets() {
   if (_carAssets) return _carAssets;
-  const tireGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.15, 14);
+  const tireGeo = markShared(new THREE.CylinderGeometry(0.21, 0.21, 0.15, 14));
   tireGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.125, 0.125, 0.16, 10);
+  const rimGeo = markShared(new THREE.CylinderGeometry(0.125, 0.125, 0.16, 10));
   rimGeo.rotateZ(Math.PI / 2);
-  const hubGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.168, 8);
+  const hubGeo = markShared(new THREE.CylinderGeometry(0.045, 0.045, 0.168, 8));
   hubGeo.rotateZ(Math.PI / 2);
 
   _carAssets = {
     tireGeo,
     rimGeo,
     hubGeo,
-    chassisGeo: new THREE.BoxGeometry(1.16, 0.16, 2.52),
-    lowerBodyGeo: new THREE.BoxGeometry(1.26, 0.36, 2.60),
-    hoodTrimGeo: new THREE.BoxGeometry(1.20, 0.06, 0.88),
-    cabinGlassGeo: new THREE.BoxGeometry(1.08, 0.36, 1.32),
-    roofCapGeo: new THREE.BoxGeometry(1.04, 0.065, 1.12),
-    bumperGeo: new THREE.BoxGeometry(1.28, 0.16, 0.12),
-    grilleGeo: new THREE.BoxGeometry(0.56, 0.14, 0.04),
-    plateGeo: new THREE.BoxGeometry(0.32, 0.08, 0.03),
-    mirrorGeo: new THREE.BoxGeometry(0.11, 0.065, 0.08),
-    headlightGeo: new THREE.BoxGeometry(0.24, 0.10, 0.04),
-    taillightGeo: new THREE.BoxGeometry(0.26, 0.09, 0.04),
-    tireMat: createPhysicalMat('#1A1C20', 0.88, 0.05),
-    rimMat: createPhysicalMat('#C8CFD8', 0.24, 0.82),
-    bumperMat: createPhysicalMat('#22252C', 0.72, 0.18),
-    glassMat: createPhysicalMat('#182232', 0.14, 0.62),
-    plateMat: createPhysicalMat('#ECEFF2', 0.65, 0.02),
-    headMat: new THREE.MeshBasicMaterial({ color: '#FFF5D2' }),
-    tailMat: new THREE.MeshBasicMaterial({ color: '#FF3648' })
+    chassisGeo: markShared(new THREE.BoxGeometry(1.16, 0.16, 2.52)),
+    lowerBodyGeo: markShared(new THREE.BoxGeometry(1.26, 0.36, 2.60)),
+    hoodTrimGeo: markShared(new THREE.BoxGeometry(1.20, 0.06, 0.88)),
+    cabinGlassGeo: markShared(new THREE.BoxGeometry(1.08, 0.36, 1.32)),
+    roofCapGeo: markShared(new THREE.BoxGeometry(1.04, 0.065, 1.12)),
+    bumperGeo: markShared(new THREE.BoxGeometry(1.28, 0.16, 0.12)),
+    grilleGeo: markShared(new THREE.BoxGeometry(0.56, 0.14, 0.04)),
+    plateGeo: markShared(new THREE.BoxGeometry(0.32, 0.08, 0.03)),
+    mirrorGeo: markShared(new THREE.BoxGeometry(0.11, 0.065, 0.08)),
+    headlightGeo: markShared(new THREE.BoxGeometry(0.24, 0.10, 0.04)),
+    taillightGeo: markShared(new THREE.BoxGeometry(0.26, 0.09, 0.04)),
+    tireMat: markShared(createPhysicalMat('#1A1C20', 0.88, 0.05)),
+    rimMat: markShared(createPhysicalMat('#C8CFD8', 0.24, 0.82)),
+    bumperMat: markShared(createPhysicalMat('#22252C', 0.72, 0.18)),
+    glassMat: markShared(createPhysicalMat('#182232', 0.14, 0.62)),
+    plateMat: markShared(createPhysicalMat('#ECEFF2', 0.65, 0.02)),
+    headMat: markShared(new THREE.MeshBasicMaterial({ color: '#FFF5D2' })),
+    tailMat: markShared(new THREE.MeshBasicMaterial({ color: '#FF3648' })),
+    tailOffMat: markShared(createPhysicalMat('#8F242E', 0.4, 0.2))
   };
   return _carAssets;
+}
+
+function getCachedCarPaintMat(colorHex) {
+  if (_carPaintMatCache.has(colorHex)) return _carPaintMatCache.get(colorHex);
+  const mat = markShared(createPhysicalMat(colorHex, 0.32, 0.50));
+  _carPaintMatCache.set(colorHex, mat);
+  return mat;
 }
 
 /**
  * Tüm günlük hayat sahnelerinde (Metro, Reels, Evde Ders) kullanılan gerçekçi 3D sedan otomobil.
  * 4 lastik alt yüzeyi tam y = 0.00'dadır; hareketli araçlar için `car.userData.wheels` döndürülebilir.
+ * Gövde parçaları materyal bazında kayıpsız birleştirilerek araç başına 16 -> 6 draw call'a iner!
  */
 export function buildRealisticCityCar(colorHex = '#496A85', { lightsOn = true } = {}) {
   const a = getSharedCarAssets();
   const car = new THREE.Group();
-  const paintMat = createPhysicalMat(colorHex, 0.32, 0.50);
+  const paintMat = getCachedCarPaintMat(colorHex);
+
+  const bodyGrp = new THREE.Group();
 
   // Alt şasi & gövde kaportası
   const chassis = new THREE.Mesh(a.chassisGeo, a.bumperMat);
   chassis.position.set(0, 0.22, 0);
-  car.add(chassis);
+  bodyGrp.add(chassis);
 
   const lowerBody = new THREE.Mesh(a.lowerBodyGeo, paintMat);
   lowerBody.position.set(0, 0.44, 0);
-  car.add(lowerBody);
+  bodyGrp.add(lowerBody);
 
   // Ön kaput hafif formu
   const hood = new THREE.Mesh(a.hoodTrimGeo, paintMat);
   hood.position.set(0, 0.62, 0.82);
   hood.rotation.x = 0.07;
-  car.add(hood);
+  bodyGrp.add(hood);
 
   // Camlı kabin + gövde rengi tavan
   const cabin = new THREE.Mesh(a.cabinGlassGeo, a.glassMat);
   cabin.position.set(0, 0.79, -0.08);
-  car.add(cabin);
+  bodyGrp.add(cabin);
 
   const roof = new THREE.Mesh(a.roofCapGeo, paintMat);
   roof.position.set(0, 0.985, -0.10);
-  car.add(roof);
+  bodyGrp.add(roof);
 
   // Ön & arka tamponlar, ön radyatör ızgarası, plakalar ve yan aynalar
   const frontBumper = new THREE.Mesh(a.bumperGeo, a.bumperMat);
   frontBumper.position.set(0, 0.26, 1.30);
-  car.add(frontBumper);
+  bodyGrp.add(frontBumper);
   const rearBumper = new THREE.Mesh(a.bumperGeo, a.bumperMat);
   rearBumper.position.set(0, 0.26, -1.30);
-  car.add(rearBumper);
+  bodyGrp.add(rearBumper);
 
   const grille = new THREE.Mesh(a.grilleGeo, a.bumperMat);
   grille.position.set(0, 0.43, 1.305);
-  car.add(grille);
+  bodyGrp.add(grille);
 
   const fPlate = new THREE.Mesh(a.plateGeo, a.plateMat);
   fPlate.position.set(0, 0.28, 1.36);
-  car.add(fPlate);
+  bodyGrp.add(fPlate);
   const rPlate = new THREE.Mesh(a.plateGeo, a.plateMat);
   rPlate.position.set(0, 0.32, -1.36);
-  car.add(rPlate);
+  bodyGrp.add(rPlate);
 
   [-0.66, 0.66].forEach((mx) => {
     const mirror = new THREE.Mesh(a.mirrorGeo, paintMat);
     mirror.position.set(mx, 0.68, 0.34);
-    car.add(mirror);
+    bodyGrp.add(mirror);
   });
 
   // Ön farlar & arka stoplar
   const hlMat = lightsOn ? a.headMat : a.plateMat;
-  const tlMat = lightsOn ? a.tailMat : createPhysicalMat('#8F242E', 0.4, 0.2);
+  const tlMat = lightsOn ? a.tailMat : a.tailOffMat;
   [-0.44, 0.44].forEach((lx) => {
     const hl = new THREE.Mesh(a.headlightGeo, hlMat);
     hl.position.set(lx, 0.47, 1.305);
-    car.add(hl);
+    bodyGrp.add(hl);
     const tl = new THREE.Mesh(a.taillightGeo, tlMat);
     tl.position.set(lx, 0.48, -1.305);
-    car.add(tl);
+    bodyGrp.add(tl);
   });
+
+  // Aynı materyalli statik gövde parçalarını kayıpsız birleştir (0 poligon değişikliği!)
+  batchStaticMeshes(bodyGrp, { minGroupSize: 2, freeze: true });
+  bodyGrp.matrixAutoUpdate = false;
+  bodyGrp.updateMatrix();
+  car.add(bodyGrp);
 
   // 4 gerçek kauçuk lastik + alüminyum alaşım jant + göbek (alt yüzey tam y = 0.00!)
   const wheels = [];
@@ -1658,13 +1679,427 @@ export function buildRealisticCityCar(colorHex = '#496A85', { lightsOn = true } 
   ].forEach(([wx, wz]) => {
     const wGrp = new THREE.Group();
     wGrp.position.set(wx, 0.21, wz);
-    wGrp.add(new THREE.Mesh(a.tireGeo, a.tireMat));
-    wGrp.add(new THREE.Mesh(a.rimGeo, a.rimMat));
-    wGrp.add(new THREE.Mesh(a.hubGeo, a.bumperMat));
+    const tireM = new THREE.Mesh(a.tireGeo, a.tireMat);
+    const rimM = new THREE.Mesh(a.rimGeo, a.rimMat);
+    const hubM = new THREE.Mesh(a.hubGeo, a.bumperMat);
+    tireM.matrixAutoUpdate = false;
+    rimM.matrixAutoUpdate = false;
+    hubM.matrixAutoUpdate = false;
+    tireM.updateMatrix();
+    rimM.updateMatrix();
+    hubM.updateMatrix();
+    wGrp.add(tireM, rimM, hubM);
     car.add(wGrp);
     wheels.push(wGrp);
   });
 
   car.userData.wheels = wheels;
+  car.userData.dynamic = true;
   return car;
+}
+
+/**
+ * Vincent van Gogh — "Yıldızlı Gece" (The Starry Night) prosedürel yağlıboya tuval dokusu.
+ * Şömine üstü galeri tablosu için canlı fırça darbeleri, döngülü gece göğü, hilal,
+ * yıldız haleleri, servi ağacı ve ışıklı köy silueti üretir.
+ */
+export function createStarryNightTexture() {
+  return getCachedTexture(
+    'starry_night_painting_hd',
+    (ctx, w, h) => {
+      // 1. Derin gece laciverti -> ufuk turkuazı temel gökyüzü
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.78);
+      skyGrad.addColorStop(0.0, '#0D1E4C');
+      skyGrad.addColorStop(0.45, '#19387A');
+      skyGrad.addColorStop(0.82, '#2B5B9E');
+      skyGrad.addColorStop(1.0, '#6298C8');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. Empresyonist kısa fırça darbeleriyle dokulu gökyüzü
+      const strokeCols = ['#142B63', '#234A91', '#386BB5', '#5C90CE', '#85B4DE', '#102252'];
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 240; i++) {
+        const px = ((i * 67) % w);
+        const py = ((i * 43) % Math.floor(h * 0.72));
+        const ang = Math.sin(px * 0.015 + py * 0.01) * 0.45;
+        ctx.strokeStyle = strokeCols[i % strokeCols.length];
+        ctx.lineWidth = 4 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(px - Math.cos(ang) * 14, py - Math.sin(ang) * 14);
+        ctx.lineTo(px + Math.cos(ang) * 14, py + Math.sin(ang) * 14);
+        ctx.stroke();
+      }
+
+      // 3. Orta gökyüzünde ikonik büyük rüzgar girdabı (çift sarmal!)
+      const drawSwirl = (cx, cy, maxR, turns, dir, colA, colB) => {
+        for (let band = 0; band < 3; band++) {
+          ctx.strokeStyle = band === 1 ? colB : colA;
+          ctx.lineWidth = band === 1 ? 5.5 : 4.2;
+          ctx.setLineDash([12, 6]);
+          ctx.beginPath();
+          const steps = 65;
+          for (let s = 0; s <= steps; s++) {
+            const frac = s / steps;
+            const a = frac * Math.PI * 2 * turns * dir + band * 0.55;
+            const r = 6 + frac * (maxR - band * 8);
+            const sx = cx + Math.cos(a) * r * 1.35;
+            const sy = cy + Math.sin(a) * r * 0.78;
+            if (s === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      };
+
+      // Akan gök şeridi (soldan sağa dalgalanan açık mavi-krem akış)
+      const waveBands = [
+        { yOff: -16, col: '#7AB0DF', w: 7 },
+        { yOff: -6, col: '#C4DDF2', w: 5.5 },
+        { yOff: 5, col: '#487DC2', w: 8 },
+        { yOff: 16, col: '#A8CDE9', w: 5 }
+      ];
+      waveBands.forEach((wb) => {
+        ctx.strokeStyle = wb.col;
+        ctx.lineWidth = wb.w;
+        ctx.setLineDash([14, 5]);
+        ctx.beginPath();
+        for (let x = w * 0.14; x <= w * 0.78; x += 8) {
+          const t = (x - w * 0.14) / (w * 0.64);
+          const y = h * 0.44 + Math.sin(t * Math.PI * 2.1) * 34 + wb.yOff;
+          if (x === w * 0.14) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      drawSwirl(w * 0.50, h * 0.39, 52, 1.8, 1, '#9CC6EA', '#E3EEF8');
+      drawSwirl(w * 0.67, h * 0.46, 34, 1.5, -1, '#79B0DF', '#D2E5F5');
+
+      // 4. Parlak dönen yıldızlar (eş merkezli kesikli halelerle!)
+      const stars = [
+        [w * 0.18, h * 0.22, 22],
+        [w * 0.35, h * 0.16, 26],
+        [w * 0.47, h * 0.19, 17],
+        [w * 0.62, h * 0.14, 21],
+        [w * 0.74, h * 0.26, 18],
+        [w * 0.33, h * 0.56, 27],
+        [w * 0.14, h * 0.48, 15],
+        [w * 0.58, h * 0.29, 14]
+      ];
+      stars.forEach(([sx, sy, sr]) => {
+        const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, sr * 1.45);
+        g.addColorStop(0, 'rgba(255, 245, 190, 0.95)');
+        g.addColorStop(0.45, 'rgba(248, 210, 95, 0.52)');
+        g.addColorStop(1, 'rgba(40, 88, 156, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#F6DB7A';
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr * 0.76, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#FFF9D6';
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr * 0.30, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 5. Sağ üstte parlak altın hilal ay ve sıcak haleleri
+      const mx = w * 0.85;
+      const my = h * 0.20;
+      const mGlow = ctx.createRadialGradient(mx, my, 8, mx, my, 64);
+      mGlow.addColorStop(0, 'rgba(255, 224, 102, 0.95)');
+      mGlow.addColorStop(0.45, 'rgba(245, 185, 62, 0.48)');
+      mGlow.addColorStop(1, 'rgba(25, 56, 122, 0)');
+      ctx.fillStyle = mGlow;
+      ctx.beginPath();
+      ctx.arc(mx, my, 64, 0, Math.PI * 2);
+      ctx.fill();
+
+      [38, 49].forEach((hr, hi) => {
+        ctx.strokeStyle = hi === 0 ? '#F9D66A' : '#E8B652';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([10, 6]);
+        ctx.beginPath();
+        ctx.arc(mx, my, hr, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#F5BA3B';
+      ctx.beginPath();
+      ctx.arc(mx, my, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2B5392';
+      ctx.beginPath();
+      ctx.arc(mx - 10, my - 4, 17, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 6. Dalgalı koyu mavi dağlar & ufuk tepeleri
+      ctx.fillStyle = '#182C5C';
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.74);
+      ctx.quadraticCurveTo(w * 0.25, h * 0.64, w * 0.52, h * 0.72);
+      ctx.quadraticCurveTo(w * 0.76, h * 0.60, w, h * 0.68);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#111E3F';
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.80);
+      ctx.quadraticCurveTo(w * 0.34, h * 0.72, w * 0.66, h * 0.79);
+      ctx.quadraticCurveTo(w * 0.85, h * 0.74, w, h * 0.80);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // 7. Vadi köyü evleri, sıcak sarı pencereler ve sivri kilise kulesi
+      const houses = [
+        [w * 0.36, h * 0.84, 34, 24],
+        [w * 0.44, h * 0.82, 38, 28],
+        [w * 0.54, h * 0.83, 30, 26],
+        [w * 0.62, h * 0.81, 42, 28],
+        [w * 0.73, h * 0.84, 36, 24],
+        [w * 0.84, h * 0.83, 34, 26]
+      ];
+      houses.forEach(([hx, hy, hw, hh]) => {
+        ctx.fillStyle = '#1B2D4E';
+        ctx.fillRect(hx, hy, hw, hh);
+        ctx.fillStyle = '#0F1A33';
+        ctx.beginPath();
+        ctx.moveTo(hx - 4, hy);
+        ctx.lineTo(hx + hw * 0.5, hy - 14);
+        ctx.lineTo(hx + hw + 4, hy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#F6CF65';
+        ctx.fillRect(hx + 7, hy + 7, 7, 7);
+        ctx.fillRect(hx + hw - 14, hy + 8, 6, 7);
+      });
+
+      // Sivri kule
+      const spX = w * 0.525;
+      ctx.fillStyle = '#1B2E52';
+      ctx.fillRect(spX - 9, h * 0.76, 18, 42);
+      ctx.fillStyle = '#2A4370';
+      ctx.beginPath();
+      ctx.moveTo(spX - 11, h * 0.76);
+      ctx.lineTo(spX, h * 0.57);
+      ctx.lineTo(spX + 11, h * 0.76);
+      ctx.closePath();
+      ctx.fill();
+
+      // 8. Sol ön planda yükselen alev biçimli koyu servi ağacı
+      ctx.fillStyle = '#0C1718';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.08, h);
+      ctx.bezierCurveTo(w * 0.07, h * 0.72, w * 0.16, h * 0.52, w * 0.17, h * 0.24);
+      ctx.bezierCurveTo(w * 0.21, h * 0.14, w * 0.23, h * 0.10, w * 0.22, h * 0.22);
+      ctx.bezierCurveTo(w * 0.25, h * 0.34, w * 0.21, h * 0.52, w * 0.27, h * 0.68);
+      ctx.bezierCurveTo(w * 0.28, h * 0.82, w * 0.26, h * 0.92, w * 0.29, h);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#1E3328';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.15, h * 0.95);
+      ctx.bezierCurveTo(w * 0.14, h * 0.68, w * 0.20, h * 0.44, w * 0.21, h * 0.19);
+      ctx.stroke();
+    },
+    512,
+    384,
+    1,
+    1
+  );
+}
+
+/**
+ * Gerçekçi şömine taş / koyu ateş tuğlası dokusu.
+ */
+export function createFireplaceStoneTexture() {
+  return getCachedTexture(
+    'fireplace_stone_masonry',
+    (ctx, w, h) => {
+      ctx.fillStyle = '#4B4440';
+      ctx.fillRect(0, 0, w, h);
+      const rows = 9;
+      const cols = 4;
+      const rw = w / cols;
+      const rh = h / rows;
+      const tones = ['#6B615A', '#5E554F', '#786D65', '#554D48', '#6F645C'];
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (rw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          ctx.fillStyle = tones[(r * 3 + Math.abs(c) * 2) % tones.length];
+          ctx.fillRect(c * rw + off + 2, r * rh + 2, rw - 4, rh - 4);
+          ctx.fillStyle = 'rgba(255, 240, 220, 0.06)';
+          ctx.fillRect(c * rw + off + 3, r * rh + 3, rw - 6, 4);
+        }
+      }
+    },
+    256,
+    256,
+    2,
+    2
+  );
+}
+
+/**
+ * Çalışma odası mantar panosu dokusu:
+ * Matematik (Kalkülüs), Fizik formülleri ve Beyin Biyolojisi / Nörokimya ders notları!
+ */
+export function createStudyCorkboardTexture() {
+  return getCachedTexture(
+    'study_corkboard_notes_hd',
+    (ctx, w, h) => {
+      // 1. Doğal mantar pano zemini
+      ctx.fillStyle = '#BA8B5E';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2400; i++) {
+        const x = (Math.abs(Math.sin(i * 19.31) * 43758.5) % 1) * w;
+        const y = (Math.abs(Math.sin(i * 73.17) * 28411.3) % 1) * h;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(92, 56, 28, 0.22)' : 'rgba(235, 200, 158, 0.16)';
+        ctx.fillRect(x, y, 4 + (i % 4), 3 + (i % 3));
+      }
+
+      const drawCard = ({ x, y, cw, ch, rot, bg, headerBg, headerCol, title, lines }) => {
+        ctx.save();
+        ctx.translate(x + cw / 2, y + ch / 2);
+        ctx.rotate(rot);
+
+        // Yumuşak kâğıt gölgesi
+        ctx.fillStyle = 'rgba(42, 24, 10, 0.26)';
+        ctx.fillRect(-cw / 2 + 6, -ch / 2 + 8, cw, ch);
+
+        // Kâğıt gövdesi
+        ctx.fillStyle = bg;
+        ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
+
+        // İnce defter çizgileri
+        ctx.strokeStyle = 'rgba(80, 96, 120, 0.13)';
+        ctx.lineWidth = 1.5;
+        for (let ly = -ch / 2 + 78; ly < ch / 2 - 14; ly += 42) {
+          ctx.beginPath();
+          ctx.moveTo(-cw / 2 + 16, ly);
+          ctx.lineTo(cw / 2 - 16, ly);
+          ctx.stroke();
+        }
+
+        // Üst renkli başlık bandı
+        ctx.fillStyle = headerBg;
+        ctx.fillRect(-cw / 2, -ch / 2, cw, 48);
+
+        ctx.fillStyle = headerCol;
+        ctx.font = 'bold 21px "Plus Jakarta Sans", Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(title, -cw / 2 + 18, -ch / 2 + 25);
+
+        // Formül / ders notu satırları
+        ctx.fillStyle = '#202630';
+        lines.forEach((line, idx) => {
+          const isFormula = line.startsWith('• ');
+          ctx.font = isFormula
+            ? '600 20px "Plus Jakarta Sans", Arial, sans-serif'
+            : 'bold 22px "JetBrains Mono", Consolas, monospace';
+          ctx.fillText(line, -cw / 2 + 18, -ch / 2 + 82 + idx * 44, cw - 34);
+        });
+
+        ctx.restore();
+      };
+
+      // Kart 1 (Sol Üst): MATEMATİK · KALKÜLÜS
+      drawCard({
+        x: 34,
+        y: 34,
+        cw: 454,
+        ch: 300,
+        rot: -0.022,
+        bg: '#FFF6CC',
+        headerBg: '#D9A438',
+        headerCol: '#1E1608',
+        title: 'MATEMATİK · KALKÜLÜS',
+        lines: [
+          "f'(x) = lim(h→0) [f(x+h)−f(x)] / h",
+          '∫ xⁿ dx = xⁿ⁺¹/(n+1) + C  (n ≠ −1)',
+          'e^(iπ) + 1 = 0   (Euler)',
+          'sin²θ + cos²θ = 1'
+        ]
+      });
+
+      // Kart 2 (Sağ Üst): FİZİK · TEMEL YASALAR
+      drawCard({
+        x: 534,
+        y: 38,
+        cw: 454,
+        ch: 300,
+        rot: 0.02,
+        bg: '#E3F2FD',
+        headerBg: '#2F6FA8',
+        headerCol: '#FFFFFF',
+        title: 'FİZİK · TEMEL FORMÜLLER',
+        lines: [
+          'F = m · a      |   p = m · v',
+          'E = m · c²     |   Eₖ = ½ m v²',
+          'V = I · R      |   P = V · I',
+          'v = λ · f      |   W = F · Δx'
+        ]
+      });
+
+      // Kart 3 (Sol Alt): BİYOLOJİ · NÖRON & BEYİN
+      drawCard({
+        x: 38,
+        y: 378,
+        cw: 454,
+        ch: 304,
+        rot: 0.016,
+        bg: '#E1F5E8',
+        headerBg: '#2E7D5B',
+        headerCol: '#FFFFFF',
+        title: 'BİYOLOJİ · NÖRON & SİNAPS',
+        lines: [
+          '• ~86 Milyar Nöron · %20 Enerji',
+          '• Dinlenim: −70 mV → Aksiyon: +40 mV',
+          '• Hipokampus: Uzun Süreli Bellek',
+          '• Amigdala: Duygu & Tehdit Algısı'
+        ]
+      });
+
+      // Kart 4 (Sağ Alt): BİYOLOJİ · NÖROKİMYA & LOBLAR
+      drawCard({
+        x: 530,
+        y: 374,
+        cw: 456,
+        ch: 304,
+        rot: -0.018,
+        bg: '#FDE8DF',
+        headerBg: '#C65B43',
+        headerCol: '#FFFFFF',
+        title: 'BEYİN NOTLARI · NÖROKİMYA',
+        lines: [
+          '• Dopamin: Ödül Beklentisi & Odak',
+          '• BDNF: Sinaptik Plastisite Desteği',
+          '• Frontal: Karar · Temporal: İşitme',
+          '• Oksipital: Görme · Serebellum: Denge'
+        ]
+      });
+    },
+    1024,
+    720,
+    1,
+    1
+  );
 }
