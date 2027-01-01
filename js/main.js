@@ -8,24 +8,58 @@
  */
 
 import * as THREE from 'three';
-import { SceneManager } from './scene/sceneManager.js?v=v26';
-import { CameraController } from './scene/cameraController.js?v=v31';
-import { BrainModel } from './scene/brainModel.js?v=v29';
+import { SceneManager } from './scene/sceneManager.js?v=v31';
+import { CameraController } from './scene/cameraController.js?v=v38';
+import { BrainModel } from './scene/brainModel.js?v=v30';
 import { NeuralPulseSystem } from './scene/neuralPulse.js?v=v20';
-import { ActivityDiorama } from './scene/activityDiorama.js?v=v33';
-import { DiveTransition } from './scene/diveTransition.js?v=v11';
-import { SoundEngine } from './audio/soundEngine.js?v=act3';
-import { ThemeManager } from './ui/themeManager.js?v=v23';
-import { BrainTooltip } from './ui/tooltip.js?v=v23';
-import { UIController } from './ui/uiController.js?v=v31';
-import { i18n } from './i18n/i18n.js?v=v24';
+import { ActivityDiorama } from './scene/activityDiorama.js?v=v68';
+import { DiveTransition } from './scene/diveTransition.js?v=v15';
+import { SoundEngine } from './audio/soundEngine.js?v=calm7';
+import { PianoEngine } from './audio/pianoEngine.js?v=v5';
+import { ThemeManager } from './ui/themeManager.js?v=v39';
+import { BrainTooltip } from './ui/tooltip.js?v=v40';
+import { UIController } from './ui/uiController.js?v=v51';
+import { i18n } from './i18n/i18n.js?v=v39';
+
+const PREF_ONBOARDED_KEY = 'norona_onboarded_v1';
+const PREF_LANG_KEY = 'norona_lang_v1';
+const PREF_THEME_KEY = 'norona_theme_v1';
+
+function hasSavedUserPreferences() {
+  try {
+    if (localStorage.getItem(PREF_ONBOARDED_KEY) === '1') return true;
+    const savedLang = localStorage.getItem(PREF_LANG_KEY);
+    const savedTheme = localStorage.getItem(PREF_THEME_KEY);
+    return (savedLang === 'tr' || savedLang === 'en') && (savedTheme === 'light' || savedTheme === 'dark');
+  } catch {
+    return false;
+  }
+}
+
+function persistCurrentPreferences(themeManager) {
+  try {
+    localStorage.setItem(PREF_LANG_KEY, i18n.getLang());
+    if (themeManager) {
+      localStorage.setItem(PREF_THEME_KEY, themeManager.getTheme());
+    }
+    localStorage.setItem(PREF_ONBOARDED_KEY, '1');
+  } catch {
+    // depolama kısıtlı olabilir
+  }
+}
 
 async function bootstrap() {
-  // 0. Dil desteğini (TR / EN) hemen uygula ve üst çubuk düğmelerini bağla
+  // 0. Kayıtlı dil desteğini (TR / EN) hemen uygula ve üst çubuk düğmelerini bağla
   i18n.applyStaticDOM();
   document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
       i18n.setLang(btn.dataset.langBtn);
+      try {
+        localStorage.setItem(PREF_LANG_KEY, i18n.getLang());
+        localStorage.setItem(PREF_ONBOARDED_KEY, '1');
+      } catch {
+        // yoksay
+      }
     });
   });
 
@@ -35,13 +69,16 @@ async function bootstrap() {
   const loaderStatus = document.getElementById('loader-status');
   const tooltipEl = document.getElementById('brain-tooltip');
   const themeBtn = document.getElementById('btn-theme');
+  const qualityBtn = document.getElementById('btn-quality');
 
   // 1. 3D Sahne, Kamera, Beyin, Aktivite Dioramaları & Dalış Geçişi
   const sceneManager = new SceneManager(canvas);
   const cameraController = new CameraController(sceneManager.camera, canvas);
   const brainModel = new BrainModel(sceneManager.scene, sceneManager);
   const neuralPulse = new NeuralPulseSystem(brainModel.rootGroup, brainModel);
-  const activityDiorama = new ActivityDiorama(sceneManager.scene, sceneManager);
+  const soundEngine = new SoundEngine();
+  const pianoEngine = new PianoEngine();
+  const activityDiorama = new ActivityDiorama(sceneManager.scene, sceneManager, pianoEngine, soundEngine);
   const diveTransition = new DiveTransition({
     scene: sceneManager.scene,
     brainModel,
@@ -49,7 +86,6 @@ async function bootstrap() {
     neuralPulse,
     cameraController
   });
-  const soundEngine = new SoundEngine();
   const tooltip = new BrainTooltip(tooltipEl);
 
   let uiController = null;
@@ -57,12 +93,17 @@ async function bootstrap() {
   const syncMobileThemeColor = (theme) => {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#0f1622' : '#d1dce9');
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0f1622' : '#dad5cb');
     }
   };
 
   // 2. Açık / Koyu Tema Yöneticisi
   const themeManager = new ThemeManager(themeBtn, (theme) => {
+    try {
+      localStorage.setItem(PREF_ONBOARDED_KEY, '1');
+    } catch {
+      // yoksay
+    }
     syncMobileThemeColor(theme);
     sceneManager.setTheme(theme);
     brainModel.setTheme(theme);
@@ -77,6 +118,112 @@ async function bootstrap() {
   neuralPulse.setTheme(initialTheme);
   activityDiorama.setTheme(initialTheme);
 
+  // 2b. Dahili GPU Dostu Canlı Grafik Kalitesi Seçici (Düşük / Orta / Yüksek) + Mobil Hamburger Menü
+  const syncQualityButton = (level = sceneManager.getQuality()) => {
+    const labelKey =
+      level === 'low' ? 'qualityLow' : level === 'high' ? 'qualityHigh' : 'qualityMedium';
+    const labelText = i18n.t(labelKey);
+    if (qualityBtn) {
+      qualityBtn.dataset.quality = level;
+      const span = qualityBtn.querySelector('.quality-label');
+      if (span) span.textContent = labelText;
+      qualityBtn.title = i18n.t('qualityBtnTitle', { level: labelText });
+      qualityBtn.setAttribute('aria-label', i18n.t('qualityBtnAria', { level: labelText }));
+    }
+    document.querySelectorAll('[data-drawer-quality]').forEach((btn) => {
+      const active = btn.dataset.drawerQuality === level;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  };
+  syncQualityButton();
+  qualityBtn?.addEventListener('click', (e) => {
+    if (e.shiftKey) {
+      sceneManager.togglePerfHud();
+      return;
+    }
+    sceneManager.cycleQuality();
+  });
+  document.querySelectorAll('[data-drawer-quality]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sceneManager.setQuality(btn.dataset.drawerQuality, { userChosen: true });
+    });
+  });
+  sceneManager.onQualityChange((level) => {
+    activityDiorama.applyQuality();
+    syncQualityButton(level);
+  });
+
+  const syncDrawerThemeButtons = (theme = themeManager.getTheme()) => {
+    document.querySelectorAll('[data-drawer-theme]').forEach((btn) => {
+      const active = btn.dataset.drawerTheme === theme;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  };
+  syncDrawerThemeButtons();
+  document.querySelectorAll('[data-drawer-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      themeManager.setTheme(btn.dataset.drawerTheme);
+      syncDrawerThemeButtons(themeManager.getTheme());
+    });
+  });
+  themeBtn?.addEventListener('click', () => {
+    window.setTimeout(() => syncDrawerThemeButtons(themeManager.getTheme()), 0);
+  });
+
+  // Mobil & Tablet Hamburger Navigasyon Çekmecesi
+  const mobileMenuBtn = document.getElementById('btn-mobile-menu');
+  const mobileNavDrawer = document.getElementById('mobile-nav-drawer');
+  const mobileNavBackdrop = document.getElementById('mobile-nav-backdrop');
+  let mobileMenuOpen = false;
+
+  const setMobileMenuOpen = (open) => {
+    mobileMenuOpen = Boolean(open);
+    if (!mobileMenuBtn || !mobileNavDrawer || !mobileNavBackdrop) return;
+    mobileMenuBtn.classList.toggle('is-open', mobileMenuOpen);
+    mobileMenuBtn.setAttribute('aria-expanded', String(mobileMenuOpen));
+    mobileMenuBtn.setAttribute(
+      'aria-label',
+      i18n.t(mobileMenuOpen ? 'mobileMenuCloseAria' : 'mobileMenuOpenAria')
+    );
+
+    if (mobileMenuOpen) {
+      mobileNavBackdrop.hidden = false;
+      mobileNavDrawer.hidden = false;
+      requestAnimationFrame(() => {
+        mobileNavBackdrop.classList.add('is-open');
+        mobileNavDrawer.classList.add('is-open');
+      });
+    } else {
+      mobileNavBackdrop.classList.remove('is-open');
+      mobileNavDrawer.classList.remove('is-open');
+      window.setTimeout(() => {
+        if (!mobileMenuOpen) {
+          mobileNavBackdrop.hidden = true;
+          mobileNavDrawer.hidden = true;
+        }
+      }, 240);
+    }
+  };
+
+  mobileMenuBtn?.addEventListener('click', () => setMobileMenuOpen(!mobileMenuOpen));
+  mobileNavBackdrop?.addEventListener('click', () => setMobileMenuOpen(false));
+  document.querySelectorAll('[data-close-drawer]').forEach((btn) => {
+    btn.addEventListener('click', () => setMobileMenuOpen(false));
+  });
+  window.addEventListener('keydown', (e) => {
+    if (mobileMenuOpen && e.key === 'Escape') setMobileMenuOpen(false);
+  });
+  window.addEventListener('resize', () => {
+    if (mobileMenuOpen && window.innerWidth >= 768) setMobileMenuOpen(false);
+  });
+
+  i18n.onChange(() => {
+    syncQualityButton();
+    syncDrawerThemeButtons();
+  });
+
   // 3. UI Kontrolcüsü
   uiController = new UIController({
     brainModel,
@@ -85,6 +232,7 @@ async function bootstrap() {
     diveTransition,
     cameraController,
     soundEngine,
+    pianoEngine,
     getTheme: () => themeManager.getTheme()
   });
 
@@ -128,7 +276,8 @@ async function bootstrap() {
 
   // 6. Ana Optimize 60 FPS Render Döngüsü
   sceneManager.onUpdate((delta, elapsedTime) => {
-    const audioEnergy = soundEngine.getEnergy();
+    const pianoPulse = pianoEngine.isPlaying ? pianoEngine.getActiveNotes().pulse * 0.55 : 0;
+    const audioEnergy = Math.max(soundEngine.getEnergy(), pianoPulse);
     brainModel.setAudioEnergy(audioEnergy);
     neuralPulse.setAudioEnergy(audioEnergy);
     activityDiorama.setAudioEnergy(audioEnergy);
@@ -141,14 +290,98 @@ async function bootstrap() {
     uiController.update(delta);
   });
 
-  // 7. Uygulamayı Başlat ve Yükleme Perdesini Kaldır
+  // 7. Uygulamayı Başlat, Yükleme Perdesini Kaldır ve İlk Ziyarette Dil/Tema Menüsünü Göster
+  const welcomeModal = setupWelcomeModal(themeManager);
   uiController.init();
   sceneManager.start();
 
+  const shouldShowWelcome = !hasSavedUserPreferences();
   if (loaderBar) loaderBar.style.width = '100%';
   window.setTimeout(() => {
     loaderOverlay?.classList.add('is-hidden');
+    if (shouldShowWelcome) {
+      welcomeModal?.open();
+    }
   }, 240);
+}
+
+function setupWelcomeModal(themeManager) {
+  const modal = document.getElementById('welcome-modal');
+  if (!modal) return null;
+
+  const langButtons = Array.from(modal.querySelectorAll('[data-welcome-lang]'));
+  const themeButtons = Array.from(modal.querySelectorAll('[data-welcome-theme]'));
+  const startBtn = document.getElementById('btn-welcome-start');
+
+  const syncSelections = () => {
+    const activeLang = i18n.getLang();
+    const activeTheme = themeManager.getTheme();
+
+    langButtons.forEach((btn) => {
+      const active = btn.dataset.welcomeLang === activeLang;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    themeButtons.forEach((btn) => {
+      const active = btn.dataset.welcomeTheme === activeTheme;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  };
+
+  langButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      i18n.setLang(btn.dataset.welcomeLang);
+      syncSelections();
+    });
+  });
+
+  themeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      themeManager.setTheme(btn.dataset.welcomeTheme);
+      syncSelections();
+    });
+  });
+
+  i18n.onChange(() => {
+    syncSelections();
+  });
+
+  const close = () => {
+    // İlk seçim tamamlandığında dil & tema tercihlerini kalıcı kaydet!
+    persistCurrentPreferences(themeManager);
+    if (!modal.classList.contains('is-visible')) return;
+    modal.classList.remove('is-visible');
+    window.setTimeout(() => {
+      if (!modal.classList.contains('is-visible')) {
+        modal.hidden = true;
+      }
+    }, 280);
+  };
+
+  const open = () => {
+    syncSelections();
+    modal.hidden = false;
+    requestAnimationFrame(() => {
+      modal.classList.add('is-visible');
+    });
+  };
+
+  startBtn?.addEventListener('click', close);
+
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) close();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (modal.classList.contains('is-visible') && e.key === 'Escape') {
+      close();
+    }
+  });
+
+  syncSelections();
+  return { open, close };
 }
 
 function setupPointerInteractions({
@@ -267,6 +500,15 @@ function setupPointerInteractions({
             i18n.t('tooltipBookshelfTitle'),
             i18n.t('tooltipBookshelfSub'),
             '#E5B25D',
+            e.clientX,
+            e.clientY
+          );
+        } else if (hoveredInspectId === 'corkboard') {
+          canvas.style.cursor = 'pointer';
+          tooltip.showCustom(
+            i18n.t('tooltipCorkboardTitle'),
+            i18n.t('tooltipCorkboardSub'),
+            '#5FB5A6',
             e.clientX,
             e.clientY
           );
