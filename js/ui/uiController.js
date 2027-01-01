@@ -8,10 +8,11 @@
  *  3. Lobları Keşfet (7 anatomik bölgeyi serbestçe inceleme)
  */
 
-import { getBrainIntroSteps } from '../data/brainIntro.js?v=v23';
-import { getLobesData, LOBES_ORDER } from '../data/lobesData.js?v=v23';
-import { getScenariosData } from '../data/scenariosData.js?v=v23';
-import { i18n } from '../i18n/i18n.js?v=v24';
+import { getBrainIntroSteps } from '../data/brainIntro.js?v=v25';
+import { getLobesData, LOBES_ORDER } from '../data/lobesData.js?v=v26';
+import { getScenariosData } from '../data/scenariosData.js?v=v31';
+import { getBrainGrowthData } from '../data/brainGrowthData.js?v=v5';
+import { i18n } from '../i18n/i18n.js?v=v39';
 
 export class UIController {
   constructor({
@@ -21,6 +22,7 @@ export class UIController {
     diveTransition,
     cameraController,
     soundEngine,
+    pianoEngine = null,
     getTheme
   }) {
     this.brainModel = brainModel;
@@ -29,6 +31,9 @@ export class UIController {
     this.dive = diveTransition;
     this.camera = cameraController;
     this.sound = soundEngine;
+    this.piano = pianoEngine;
+    this._pianoManualPause = false;
+    this._musicManualPause = false;
     this.getTheme = getTheme;
 
     this.mode = 'intro';
@@ -37,6 +42,8 @@ export class UIController {
     this.scenarioStage = 'activity'; // 'activity' (dış karakter sahnesi) | 'brain' (beynin içi!)
     this.scenarioStepIndex = 0;
     this.characterGender = 'female';
+    this.growthId = 'language';
+    this.growthStage = 'activity'; // 'activity' (3D sahne) | 'brain' (beynin içi!)
     this.selectedLobeId = 'frontal';
     this.activeStudyFocus = 'overview';
 
@@ -47,19 +54,45 @@ export class UIController {
     this.breathingActive = false;
     this.breathingElapsed = 0;
 
+    // Reels sahnesinde "Ara Ver · Cama Yaslan" animasyonlu mola durumu
+    this.reelsBreakActive = false;
+
+    // Beyin içi yüzen kısa bilgi notu (kullanıcı isterse küçültebilir)
+    this.quickNoteCollapsed = false;
+
+    // Mobil alt çekmece durumu: 'collapsed' (tam ekran 3B) | 'half' | 'expanded'
+    this.mobileDrawerState = 'half';
+
     // DOM Referansları
     this.navButtons = Array.from(document.querySelectorAll('[data-mode-btn]'));
     this.panelContent = document.getElementById('panel-content');
     this.activeFlowPill = document.getElementById('active-flow-pill');
+
+    this.quickNoteEl = document.getElementById('brain-quick-note');
+    this.quickNoteCard = document.getElementById('bqn-card');
+    this.quickNoteDot = document.getElementById('bqn-dot');
+    this.quickNoteReopenDot = document.getElementById('bqn-reopen-dot');
+    this.quickNoteLabel = document.getElementById('bqn-label');
+    this.quickNoteStepCount = document.getElementById('bqn-step-count');
+    this.quickNoteText = document.getElementById('bqn-text');
+    this.btnQuickNotePrev = document.getElementById('bqn-prev');
+    this.btnQuickNoteNext = document.getElementById('bqn-next');
+    this.btnQuickNoteClose = document.getElementById('bqn-close');
+    this.btnQuickNoteReopen = document.getElementById('bqn-reopen');
 
     this.btnXray = document.getElementById('btn-xray');
     this.btnRotate = document.getElementById('btn-rotate');
     this.btnReset = document.getElementById('btn-reset');
     this.btnQuickMute = document.getElementById('btn-quick-mute');
     this.btnDiveFloating = document.getElementById('btn-dive-floating');
+    this.btnReelsBreakFloating = document.getElementById('btn-reels-break-floating');
     this.btnPanelToggle = document.getElementById('btn-panel-toggle');
+    this.panelHandleDot = document.getElementById('panel-handle-dot');
+    this.panelHandleTitle = document.getElementById('panel-handle-title');
+    this.panelHandleActionText = document.getElementById('panel-handle-action-text');
     this.sidePanel = document.getElementById('side-panel');
     this.canvasHint = document.querySelector('.canvas-hint');
+    this.mobileActiveModeEl = document.getElementById('mobile-active-mode');
 
     this._eqBars = [];
     this._breathRing = null;
@@ -86,35 +119,108 @@ export class UIController {
     return getScenariosData(i18n.getLang());
   }
 
+  _getGrowthData() {
+    return getBrainGrowthData(i18n.getLang());
+  }
+
+  _getCurrentGrowthItem() {
+    const list = this._getGrowthData();
+    return list.find((g) => g.id === this.growthId) || list[0];
+  }
+
+  _syncMobileActiveModeLabel() {
+    if (!this.mobileActiveModeEl) return;
+    const keyMap = {
+      intro: 'navIntro',
+      explore: 'navExplore',
+      scenarios: 'navScenarios',
+      growth: 'navGrowth'
+    };
+    this.mobileActiveModeEl.textContent = i18n.t(keyMap[this.mode] || 'navIntro');
+  }
+
+  _renderEvidenceAndRefsHtml({ evidenceLevel = null, evidenceNote = '', references = [] } = {}) {
+    if (!evidenceLevel && (!references || !references.length)) return '';
+    const isStrong = evidenceLevel === 'strong';
+    const badgeHtml = evidenceLevel
+      ? `<span class="evidence-badge ${isStrong ? 'is-strong' : 'is-mixed'}">${i18n.t(
+          isStrong ? 'evidenceStrong' : 'evidenceMixed'
+        )}</span>`
+      : '';
+    const noteHtml = evidenceNote ? `<p class="evidence-note">${evidenceNote}</p>` : '';
+    const refsHtml =
+      references && references.length
+        ? `
+          <details class="ref-details">
+            <summary class="ref-summary">${i18n.t('referencesSummary', { count: references.length })}</summary>
+            <ul class="ref-list">
+              ${references
+                .map(
+                  (r) => `
+                  <li class="ref-item">
+                    <span class="ref-authors">${r.authors} (${r.year}).</span>
+                    <span class="ref-title">${r.title}.</span>
+                    <span class="ref-journal"><em>${r.journal}</em>.</span>
+                    ${
+                      r.doi
+                        ? `<a class="ref-doi" href="https://doi.org/${r.doi}" target="_blank" rel="noopener noreferrer">DOI: ${r.doi} ↗</a>`
+                        : ''
+                    }
+                  </li>
+                `
+                )
+                .join('')}
+            </ul>
+          </details>
+        `
+        : '';
+
+    return `
+      <div class="evidence-card">
+        <div class="evidence-head">
+          <span class="evidence-heading">${i18n.t('referencesTitle')}</span>
+          ${badgeHtml}
+        </div>
+        ${noteHtml}
+        ${refsHtml}
+      </div>
+    `;
+  }
+
   _refreshLanguage() {
     // Ses butonlarını güncelle
-    if (this.btnQuickMute) {
-      const isMuted = this.sound.isMuted;
-      this.btnQuickMute.setAttribute(
-        'aria-label',
-        i18n.t(isMuted ? 'hudSoundUnmuteAria' : 'hudSoundMuteAria')
-      );
-      const txt = this.btnQuickMute.querySelector('span');
-      if (txt) txt.textContent = i18n.t(isMuted ? 'hudSoundMuted' : 'hudSoundOn');
-    }
+    this._syncHudMuteButton();
+    this._syncMobileActiveModeLabel();
 
     // Aktif modu kamerayı oynatmadan yeniden çiz
     if (this.mode === 'intro') {
       this._applyIntroStep(false);
     } else if (this.mode === 'scenarios') {
       if (this.scenarioStage === 'activity') {
-        this._setCanvasHint(i18n.t(this.scenarioId === 'study' ? 'hintDioramaStudy' : 'hintDiorama'));
+        this._setCanvasHint(i18n.t(this._getActivityHintKey()));
         this._renderActiveFlowPill([]);
+        this._syncFloatingActionButtons();
       } else {
         this._setCanvasHint(i18n.t('hintInBrain'));
-        const scenario = this._getCurrentScenario();
+        const scenario = this._getEffectiveScenario();
         const step = scenario.steps[this.scenarioStepIndex];
         this._renderActiveFlowPill(step.activeRegions);
       }
       this._renderScenarioPanel();
+    } else if (this.mode === 'growth') {
+      if (this.growthStage === 'activity') {
+        this._setCanvasHint(i18n.t('hintGrowthDiorama'));
+        this._renderActiveFlowPill([]);
+        this._syncFloatingActionButtons();
+        this._renderGrowthPanel();
+      } else {
+        this._applyGrowthBrainView(false);
+      }
     } else if (this.mode === 'explore') {
       this._applyExploreLobe(this.selectedLobeId, false);
     }
+    this._renderQuickBrainNote();
+    this._syncMobileHandleMeta();
   }
 
   init() {
@@ -135,6 +241,10 @@ export class UIController {
           this.enterScenarioBrain(0);
           return;
         }
+        if (this.mode === 'growth' && this.growthStage === 'activity') {
+          this.enterGrowthBrain();
+          return;
+        }
         this.manualXray = !this.manualXray;
         this._syncXrayState(this.manualXray);
       });
@@ -150,9 +260,8 @@ export class UIController {
 
     if (this.btnReset) {
       this.btnReset.addEventListener('click', () => {
-        if (this.mode === 'scenarios' && this.scenarioStage === 'activity') {
+        if (this.isViewingActivityDiorama()) {
           this.activeStudyFocus = 'overview';
-          this._syncStudyFocusButtons();
           const preset = this.diorama.getCameraPreset();
           this.camera.flyTo(preset.position, preset.target, 0.85);
         } else {
@@ -163,7 +272,11 @@ export class UIController {
 
     if (this.btnQuickMute) {
       this.btnQuickMute.addEventListener('click', () => {
-        this.sound.toggleMute();
+        if (this.mode === 'growth' && this.growthId === 'instrument' && this.piano?.isPlaying) {
+          this.piano.toggleMute();
+        } else {
+          this.sound.toggleMute();
+        }
       });
     }
 
@@ -171,39 +284,229 @@ export class UIController {
       this.btnDiveFloating.addEventListener('click', () => {
         if (this.mode === 'scenarios' && this.scenarioStage === 'activity') {
           this.enterScenarioBrain(0);
+        } else if (this.mode === 'growth' && this.growthStage === 'activity') {
+          this.enterGrowthBrain();
         }
       });
     }
 
+    if (this.btnReelsBreakFloating) {
+      this.btnReelsBreakFloating.addEventListener('click', () => {
+        if (this.mode === 'scenarios' && this.scenarioId === 'reels') {
+          this.toggleReelsBreak();
+        }
+      });
+    }
+
+    if (this.btnQuickNotePrev) {
+      this.btnQuickNotePrev.addEventListener('click', () => {
+        if (
+          this.mode === 'scenarios' &&
+          this.scenarioStage === 'brain' &&
+          !this.breathingActive &&
+          this.scenarioStepIndex > 0
+        ) {
+          this.scenarioStepIndex--;
+          this._applyScenarioBrainStep(true);
+        } else if (this.mode === 'growth' && this.growthStage === 'brain') {
+          const list = this._getGrowthData();
+          const idx = list.findIndex((g) => g.id === this.growthId);
+          if (idx > 0) {
+            this.growthId = list[idx - 1].id;
+            this._pianoManualPause = false;
+            this.diorama.setScenario(`growth_${this.growthId}`);
+            this._syncPianoPlayback();
+            this._applyGrowthBrainView(true);
+          }
+        }
+      });
+    }
+
+    if (this.btnQuickNoteNext) {
+      this.btnQuickNoteNext.addEventListener('click', () => {
+        if (this.mode === 'scenarios' && this.scenarioStage === 'brain' && !this.breathingActive) {
+          const scenario = this._getEffectiveScenario();
+          if (this.scenarioStepIndex < scenario.steps.length - 1) {
+            this.scenarioStepIndex++;
+            this._applyScenarioBrainStep(true);
+          }
+        } else if (this.mode === 'growth' && this.growthStage === 'brain') {
+          const list = this._getGrowthData();
+          const idx = list.findIndex((g) => g.id === this.growthId);
+          if (idx >= 0 && idx < list.length - 1) {
+            this.growthId = list[idx + 1].id;
+            this._pianoManualPause = false;
+            this.diorama.setScenario(`growth_${this.growthId}`);
+            this._syncPianoPlayback();
+            this._applyGrowthBrainView(true);
+          }
+        }
+      });
+    }
+
+    if (this.btnQuickNoteClose) {
+      this.btnQuickNoteClose.addEventListener('click', () => {
+        this.quickNoteCollapsed = true;
+        this._renderQuickBrainNote();
+      });
+    }
+
+    if (this.btnQuickNoteReopen) {
+      this.btnQuickNoteReopen.addEventListener('click', () => {
+        this.quickNoteCollapsed = false;
+        this._renderQuickBrainNote();
+      });
+    }
+
     if (this.btnPanelToggle && this.sidePanel) {
-      const setCollapsed = (collapsed) => {
-        this.sidePanel.classList.toggle('is-collapsed', collapsed);
-        this.btnPanelToggle.setAttribute('aria-expanded', String(!collapsed));
-        this.camera.setMobileDrawerCollapsed?.(collapsed);
-      };
+      const COLLAPSED_BAR_H = 54;
+      let dragActive = false;
+      let hasDragged = false;
+      let suppressNextClick = false;
+      let startY = 0;
+      let startTs = 0;
+      let startState = 'half';
+      let baseOffset = 0;
+      let maxOffset = 0;
+      let lastDy = 0;
 
       this.btnPanelToggle.addEventListener('click', () => {
-        const nextCollapsed = !this.sidePanel.classList.contains('is-collapsed');
-        setCollapsed(nextCollapsed);
+        if (suppressNextClick) {
+          suppressNextClick = false;
+          return;
+        }
+        const nextState = this.mobileDrawerState === 'collapsed' ? 'half' : 'collapsed';
+        this._setMobileDrawerState(nextState);
       });
 
-      // Mobilde tutamacı aşağı/yukarı kaydırarak çekmeceyi kapatıp açma desteği
-      let swipeStartY = null;
+      // Mobilde tutamacı parmakla canlı 1:1 sürükleme (aşağı indir / yukarı aç / genişlet)
       this.btnPanelToggle.addEventListener('pointerdown', (e) => {
-        swipeStartY = e.clientY;
+        if (window.innerWidth > 767) return;
+        dragActive = true;
+        hasDragged = false;
+        startY = e.clientY;
+        startTs = performance.now();
+        startState = this.mobileDrawerState;
+        lastDy = 0;
+
+        const rect = this.sidePanel.getBoundingClientRect();
+        maxOffset = Math.max(0, rect.height - COLLAPSED_BAR_H);
+        baseOffset = startState === 'collapsed' ? maxOffset : 0;
+
+        try {
+          this.btnPanelToggle.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
       });
-      this.btnPanelToggle.addEventListener('pointerup', (e) => {
-        if (swipeStartY === null) return;
-        const dy = e.clientY - swipeStartY;
-        swipeStartY = null;
-        if (dy > 26) setCollapsed(true);
-        else if (dy < -26) setCollapsed(false);
+
+      this.btnPanelToggle.addEventListener('pointermove', (e) => {
+        if (!dragActive) return;
+        const dy = e.clientY - startY;
+        lastDy = dy;
+
+        if (!hasDragged && Math.abs(dy) > 6) {
+          hasDragged = true;
+          this.sidePanel.classList.add('is-dragging');
+        }
+        if (!hasDragged) return;
+
+        let targetY = baseOffset + dy;
+        if (targetY < 0) {
+          // Yukarı doğru yumuşak esneme (genişletme ipucu)
+          targetY = Math.max(-56, targetY * 0.42);
+        } else if (targetY > maxOffset) {
+          targetY = maxOffset + Math.min(14, (targetY - maxOffset) * 0.25);
+        }
+        this.sidePanel.style.transform = `translate3d(0, ${targetY.toFixed(1)}px, 0)`;
+      });
+
+      const finishDrag = (e) => {
+        if (!dragActive) return;
+        dragActive = false;
+        this.sidePanel.classList.remove('is-dragging');
+        this.sidePanel.style.transform = '';
+
+        try {
+          if (this.btnPanelToggle.hasPointerCapture?.(e.pointerId)) {
+            this.btnPanelToggle.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // ignore
+        }
+
+        if (!hasDragged) return;
+        suppressNextClick = true;
+        window.setTimeout(() => {
+          suppressNextClick = false;
+        }, 220);
+
+        const dt = Math.max(16, performance.now() - startTs);
+        const vy = lastDy / dt; // px/ms
+
+        let nextState = startState;
+        if (startState === 'collapsed') {
+          if (lastDy < -160 || vy < -0.95) nextState = 'expanded';
+          else if (lastDy < -34 || vy < -0.32) nextState = 'half';
+        } else if (startState === 'half') {
+          if (lastDy > 36 || vy > 0.32) nextState = 'collapsed';
+          else if (lastDy < -42 || vy < -0.38) nextState = 'expanded';
+        } else if (startState === 'expanded') {
+          if (lastDy > 140 || vy > 0.65) nextState = 'collapsed';
+          else if (lastDy > 38 || vy > 0.3) nextState = 'half';
+        }
+        this._setMobileDrawerState(nextState);
+      };
+
+      this.btnPanelToggle.addEventListener('pointerup', finishDrag);
+      this.btnPanelToggle.addEventListener('pointercancel', finishDrag);
+
+      // Panel en üstteyken içerikten aşağı çekerek kapatabilme kolaylığı
+      if (this.panelContent) {
+        let touchStartY = null;
+        let touchStartX = null;
+        this.panelContent.addEventListener(
+          'touchstart',
+          (e) => {
+            if (window.innerWidth > 767 || e.touches.length !== 1) return;
+            if (this.panelContent.scrollTop <= 1) {
+              touchStartY = e.touches[0].clientY;
+              touchStartX = e.touches[0].clientX;
+            } else {
+              touchStartY = null;
+            }
+          },
+          { passive: true }
+        );
+        this.panelContent.addEventListener(
+          'touchend',
+          (e) => {
+            if (touchStartY === null || !e.changedTouches.length) return;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            touchStartY = null;
+            touchStartX = null;
+            if (this.panelContent.scrollTop <= 1 && dy > 52 && Math.abs(dy) > Math.abs(dx) * 1.4) {
+              const nextState = this.mobileDrawerState === 'expanded' ? 'half' : 'collapsed';
+              this._setMobileDrawerState(nextState);
+            }
+          },
+          { passive: true }
+        );
+      }
+
+      window.addEventListener('resize', () => {
+        if (window.innerWidth > 767) {
+          this.sidePanel.classList.remove('is-dragging');
+          this.sidePanel.style.transform = '';
+        }
       });
     }
 
     // Klavye ok tuşları (sunumda kolay ilerleme)
     window.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (document.getElementById('welcome-modal')?.classList.contains('is-visible')) return;
 
       if (this.mode === 'intro') {
         const steps = this._getIntroSteps();
@@ -215,7 +518,7 @@ export class UIController {
           this._applyIntroStep(true);
         }
       } else if (this.mode === 'scenarios') {
-        const scenario = this._getCurrentScenario();
+        const scenario = this._getEffectiveScenario();
         if (this.scenarioStage === 'activity' && e.key === 'ArrowRight') {
           this.enterScenarioBrain(0);
         } else if (this.scenarioStage === 'brain') {
@@ -231,22 +534,68 @@ export class UIController {
             }
           }
         }
+      } else if (this.mode === 'growth') {
+        const list = this._getGrowthData();
+        const idx = list.findIndex((g) => g.id === this.growthId);
+        if (this.growthStage === 'activity' && e.key === 'ArrowRight') {
+          this.enterGrowthBrain();
+        } else if (this.growthStage === 'brain') {
+          if (e.key === 'ArrowRight' && idx >= 0 && idx < list.length - 1) {
+            this.growthId = list[idx + 1].id;
+            this._pianoManualPause = false;
+            this.diorama.setScenario(`growth_${this.growthId}`);
+            this._syncPianoPlayback();
+            this._applyGrowthBrainView(true);
+          } else if (e.key === 'ArrowLeft') {
+            if (idx > 0) {
+              this.growthId = list[idx - 1].id;
+              this._pianoManualPause = false;
+              this.diorama.setScenario(`growth_${this.growthId}`);
+              this._syncPianoPlayback();
+              this._applyGrowthBrainView(true);
+            } else {
+              this.returnToGrowthActivity();
+            }
+          }
+        }
       }
     });
   }
 
+  _syncHudMuteButton() {
+    if (!this.btnQuickMute) return;
+    const pianoActive = Boolean(this.piano?.isPlaying && this.mode === 'growth' && this.growthId === 'instrument');
+    const soundActive = Boolean(this.sound?.isPlaying);
+    const anyPlaying = pianoActive || soundActive;
+    const isMuted = pianoActive ? this.piano.isMuted : this.sound.isMuted;
+
+    this.btnQuickMute.hidden = !anyPlaying;
+    this.btnQuickMute.classList.toggle('is-muted', isMuted);
+    this.btnQuickMute.setAttribute(
+      'aria-label',
+      i18n.t(isMuted ? 'hudSoundUnmuteAria' : 'hudSoundMuteAria')
+    );
+    const txt = this.btnQuickMute.querySelector('span');
+    if (txt) txt.textContent = i18n.t(isMuted ? 'hudSoundMuted' : 'hudSoundOn');
+  }
+
+  _syncPianoPlayback() {
+    if (!this.piano) return;
+    const inInstrument = this.mode === 'growth' && this.growthId === 'instrument';
+    if (inInstrument) {
+      if (!this._pianoManualPause) {
+        this.piano.resume();
+      }
+    } else {
+      // Başka bölüme geçince Beethoven Moonlight Sonata kaldığı notayı saklayarak duraklar!
+      this.piano.pause();
+    }
+    this._syncHudMuteButton();
+  }
+
   _bindSoundEvents() {
     this.sound.onChange(({ isPlaying, isMuted }) => {
-      if (this.btnQuickMute) {
-        this.btnQuickMute.hidden = !isPlaying;
-        this.btnQuickMute.classList.toggle('is-muted', isMuted);
-        this.btnQuickMute.setAttribute(
-          'aria-label',
-          i18n.t(isMuted ? 'hudSoundUnmuteAria' : 'hudSoundMuteAria')
-        );
-        const txt = this.btnQuickMute.querySelector('span');
-        if (txt) txt.textContent = i18n.t(isMuted ? 'hudSoundMuted' : 'hudSoundOn');
-      }
+      this._syncHudMuteButton();
 
       const playBtn = this.panelContent.querySelector('[data-audio-toggle]');
       if (playBtn) {
@@ -260,6 +609,25 @@ export class UIController {
         muteBtn.classList.toggle('is-muted', isMuted);
       }
     });
+
+    this.piano?.onChange(({ isPlaying, isMuted, measure, totalMeasures }) => {
+      this._syncHudMuteButton();
+
+      const pToggle = this.panelContent.querySelector('[data-piano-toggle]');
+      if (pToggle) {
+        pToggle.textContent = i18n.t(isPlaying ? 'pianoPause' : 'pianoPlay');
+        pToggle.classList.toggle('is-playing', isPlaying);
+      }
+      const pMute = this.panelContent.querySelector('[data-piano-mute]');
+      if (pMute) {
+        pMute.textContent = i18n.t(isMuted ? 'audioUnmute' : 'audioMute');
+        pMute.classList.toggle('is-muted', isMuted);
+      }
+      const pMeasure = this.panelContent.querySelector('[data-piano-measure]');
+      if (pMeasure) {
+        pMeasure.textContent = i18n.t('pianoMeasure', { cur: measure, total: totalMeasures });
+      }
+    });
   }
 
   setMode(newMode, { animateCamera = true, fromUserGesture = false } = {}) {
@@ -270,12 +638,17 @@ export class UIController {
     if (newMode !== 'scenarios' || this.scenarioId !== 'music') {
       this.sound.stop();
     }
+    if (newMode !== 'growth') {
+      this.piano?.pause();
+      this._syncHudMuteButton();
+    }
 
     this.navButtons.forEach((btn) => {
       const active = btn.dataset.modeBtn === newMode;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', String(active));
     });
+    this._syncMobileActiveModeLabel();
 
     if (newMode === 'intro') {
       if (prevMode !== 'intro') {
@@ -290,12 +663,15 @@ export class UIController {
       this.brainModel.setEffectMode('normal');
       this.neuralPulse.setPulseMode('harmonic');
       this._applyIntroStep(animateCamera);
+      this._renderQuickBrainNote();
     } else if (newMode === 'scenarios') {
       this._selectScenario(this.scenarioId, {
         useDefaultGender: false,
         fromUserGesture,
         immediateSwitch: true
       });
+    } else if (newMode === 'growth') {
+      this._selectGrowthActivity(this.growthId, { immediateSwitch: true });
     } else if (newMode === 'explore') {
       this._setFloatingDiveVisible(false);
       this.dive.showBrainImmediate();
@@ -306,6 +682,7 @@ export class UIController {
       this.brainModel.setEffectMode('normal');
       this.neuralPulse.setPulseMode('harmonic');
       this._applyExploreLobe(this.selectedLobeId, animateCamera);
+      this._renderQuickBrainNote();
     }
   }
 
@@ -314,14 +691,21 @@ export class UIController {
    */
   handleRegionClick(regionId) {
     if (!this._getLobesData()[regionId]) return;
+    const wasInExplore = this.mode === 'explore';
     this.selectedLobeId = regionId;
-    if (this.mode !== 'explore') {
+    if (!wasInExplore) {
       this.setMode('explore', { animateCamera: true });
     } else {
       this._applyExploreLobe(regionId, true);
     }
-    if (this.sidePanel?.classList.contains('is-collapsed')) {
-      this.sidePanel.classList.remove('is-collapsed');
+
+    // Mobilde kullanıcı lobları tam ekran görmek için paneli aşağı indirdiyse
+    // yeni loba tıklayınca paneli zorla yüzüne açma; alttaki çubuğu güncelle!
+    const isMobile = window.innerWidth <= 767;
+    if (!isMobile || !wasInExplore) {
+      if (this.mobileDrawerState === 'collapsed') {
+        this._setMobileDrawerState('half');
+      }
     }
   }
 
@@ -332,15 +716,20 @@ export class UIController {
   handleCharacterHeadClick() {
     if (this.mode === 'scenarios' && this.scenarioStage === 'activity') {
       this.enterScenarioBrain(0);
+    } else if (this.mode === 'growth' && this.growthStage === 'activity') {
+      this.enterGrowthBrain();
     }
   }
 
   isViewingActivityDiorama() {
-    return this.mode === 'scenarios' && this.scenarioStage === 'activity';
+    return (
+      (this.mode === 'scenarios' && this.scenarioStage === 'activity') ||
+      (this.mode === 'growth' && this.growthStage === 'activity')
+    );
   }
 
   _syncCameraZoomProfile() {
-    if (this.mode === 'scenarios' && this.scenarioStage === 'activity') {
+    if (this.isViewingActivityDiorama()) {
       const profile = this.diorama.getZoomProfile?.();
       this.camera.setZoomProfile(profile || {});
     } else {
@@ -348,19 +737,16 @@ export class UIController {
     }
   }
 
-  _syncStudyFocusButtons() {
-    this.panelContent.querySelectorAll('[data-study-focus]').forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.studyFocus === this.activeStudyFocus);
-    });
-  }
-
   focusStudyTarget(focusId) {
     if (!this.isViewingActivityDiorama()) return;
-    const preset = this.diorama.getFocusPreset?.(focusId);
+    const nextFocus = focusId === 'overview' || this.activeStudyFocus === focusId ? 'overview' : focusId;
+    const preset = this.diorama.getFocusPreset?.(nextFocus);
     if (!preset) return;
-    this.activeStudyFocus = focusId;
-    this._syncStudyFocusButtons();
+    this.activeStudyFocus = nextFocus;
     this.camera.flyTo(preset.position, preset.target, 0.85);
+    this.panelContent.querySelectorAll('[data-study-focus]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.studyFocus === this.activeStudyFocus);
+    });
   }
 
   // =========================================================================
@@ -387,6 +773,7 @@ export class UIController {
     }
 
     this._renderActiveFlowPill(step.highlightRegions);
+    this._syncMobileHandleMeta();
 
     const dotsHtml = steps
       .map(
@@ -415,6 +802,8 @@ export class UIController {
           <div class="stat-number">${step.statValue}</div>
           <div class="stat-desc">${step.statLabel}</div>
         </div>
+
+        ${this._renderEvidenceAndRefsHtml({ references: step.references })}
 
         <div class="step-dots-row">${dotsHtml}</div>
 
@@ -473,6 +862,52 @@ export class UIController {
     return list.find((s) => s.id === this.scenarioId) || list[0];
   }
 
+  _getEffectiveScenario(scenario = this._getCurrentScenario()) {
+    if (scenario?.id === 'reels' && this.reelsBreakActive && scenario.breakMode) {
+      return {
+        ...scenario,
+        ...scenario.breakMode
+      };
+    }
+    return scenario;
+  }
+
+  _getActivityHintKey() {
+    if (this.scenarioId === 'study') return 'hintDioramaStudy';
+    if (this.scenarioId === 'reading') return 'hintDioramaReading';
+    if (this.scenarioId === 'reels') {
+      return this.reelsBreakActive ? 'hintDioramaReelsBreak' : 'hintDioramaReels';
+    }
+    return 'hintDiorama';
+  }
+
+  toggleReelsBreak(forceValue = null) {
+    if (this.mode !== 'scenarios' || this.scenarioId !== 'reels') return;
+    const next = forceValue === null ? !this.reelsBreakActive : Boolean(forceValue);
+    if (this.reelsBreakActive === next) return;
+
+    this.reelsBreakActive = next;
+    this.diorama.setReelsBreakMode(this.reelsBreakActive);
+
+    if (this.scenarioStage === 'activity') {
+      this._syncCameraZoomProfile();
+      // homeReelsScene içindeki yürüyüş-senkronize balkon kamera takibinin her seferinde güvenilir devreye girmesi için
+      // eski geçiş ve olası tıklama kaynaklı etkileşim kilidini temizle!
+      this.camera.cancelFlight?.();
+      this.camera._userInteracting = false;
+      this._syncFloatingActionButtons();
+      this._setCanvasHint(i18n.t(this._getActivityHintKey()));
+      this._renderScenarioPanel();
+    } else {
+      if (this.breathingActive) {
+        this._stopBreathingExercise();
+      }
+      this.scenarioStepIndex = 0;
+      this.quickNoteCollapsed = false;
+      this._applyScenarioBrainStep(true);
+    }
+  }
+
   _selectScenario(
     scenarioId,
     { useDefaultGender = true, fromUserGesture = false, immediateSwitch = false } = {}
@@ -480,6 +915,7 @@ export class UIController {
     this._stopBreathingExercise();
     this.scenarioId = scenarioId;
     this.scenarioStepIndex = 0;
+    this.reelsBreakActive = false;
 
     const scenario = this._getCurrentScenario();
     if (useDefaultGender && scenario.defaultGender) {
@@ -488,10 +924,11 @@ export class UIController {
 
     this.diorama.setGender(this.characterGender);
     this.diorama.setScenario(scenario.id);
+    this.diorama.setReelsBreakMode(false);
 
-    // Müzik senaryosunda canlı Web Audio ritmini başlat
+    // Müzik senaryosunda sakin 72 BPM canlı Web Audio ritmini başlat (elle duraklatılmadıysa devam eder)
     if (scenario.hasAudio) {
-      if (fromUserGesture && !this.sound.isPlaying) {
+      if (fromUserGesture && !this._musicManualPause && !this.sound.isPlaying) {
         this.sound.start();
       }
     } else {
@@ -514,8 +951,9 @@ export class UIController {
     }
 
     this._renderActiveFlowPill([]);
-    this._setFloatingDiveVisible(true, scenario.impactTone === 'negative');
-    this._setCanvasHint(i18n.t(scenario.id === 'study' ? 'hintDioramaStudy' : 'hintDiorama'));
+    this._syncFloatingActionButtons();
+    this._setCanvasHint(i18n.t(this._getActivityHintKey()));
+    this._renderQuickBrainNote();
 
     this._renderScenarioPanel();
   }
@@ -524,19 +962,23 @@ export class UIController {
    * Karakterin başından beynin içine sinematik dalış başlatır!
    */
   enterScenarioBrain(stepIndex = 0) {
-    const scenario = this._getCurrentScenario();
+    const scenario = this._getEffectiveScenario();
     this.scenarioStage = 'brain';
-    this.scenarioStepIndex = stepIndex;
-    const step = scenario.steps[stepIndex];
+    this.scenarioStepIndex = Math.min(stepIndex, scenario.steps.length - 1);
+    this.quickNoteCollapsed = false;
+    const step = scenario.steps[this.scenarioStepIndex];
 
     this._syncCameraZoomProfile();
     this._setFloatingDiveVisible(false);
     this._setCanvasHint(i18n.t('hintInBrain'));
 
     // Beyin lobu ve etki modunu dalış sırasında hemen hazırla
+    const calmVal = step.calmFactor || 0;
     this.brainModel.setActiveRegions(step.activeRegions);
     this.brainModel.setEffectMode(step.effectMode || 'normal');
+    this.brainModel.setCalmFactor(calmVal);
     this.neuralPulse.setPulseMode(scenario.pulseMode || 'harmonic');
+    this.neuralPulse.setCalmFactor(calmVal);
     this.neuralPulse.setPathways(step.pulsePaths);
     this._syncXrayState(step.translucentCortex);
 
@@ -546,6 +988,7 @@ export class UIController {
 
     this.dive.diveIntoBrain(step.camera, scenario.accentColor);
     this._renderActiveFlowPill(step.activeRegions);
+    this._renderQuickBrainNote();
     this._renderScenarioPanel();
   }
 
@@ -554,7 +997,6 @@ export class UIController {
    */
   returnToScenarioActivity() {
     this._stopBreathingExercise();
-    const scenario = this._getCurrentScenario();
     this.scenarioStage = 'activity';
     this.activeStudyFocus = 'overview';
 
@@ -566,21 +1008,28 @@ export class UIController {
 
     this.dive.emergeToActivity();
     this._renderActiveFlowPill([]);
-    this._setFloatingDiveVisible(true, scenario.impactTone === 'negative');
-    this._setCanvasHint(i18n.t(scenario.id === 'study' ? 'hintDioramaStudy' : 'hintDiorama'));
+    this._syncFloatingActionButtons();
+    this._setCanvasHint(i18n.t(this._getActivityHintKey()));
+    this._renderQuickBrainNote();
     this._renderScenarioPanel();
   }
 
   _applyScenarioBrainStep(animateCamera = true) {
+    if (this.breathingActive) {
+      this._stopBreathingExercise();
+    }
     if (this.dive.isTransitioning()) {
       this.dive.showBrainImmediate();
     }
-    const scenario = this._getCurrentScenario();
+    const scenario = this._getEffectiveScenario();
     const step = scenario.steps[this.scenarioStepIndex];
 
+    const calmVal = step.calmFactor || 0;
     this.brainModel.setActiveRegions(step.activeRegions);
     this.brainModel.setEffectMode(step.effectMode || 'normal');
+    this.brainModel.setCalmFactor(calmVal);
     this.neuralPulse.setPulseMode(scenario.pulseMode || 'harmonic');
+    this.neuralPulse.setCalmFactor(calmVal);
     this.neuralPulse.setPathways(step.pulsePaths);
     this._syncXrayState(step.translucentCortex);
 
@@ -589,16 +1038,18 @@ export class UIController {
     }
 
     this._renderActiveFlowPill(step.activeRegions);
+    this._renderQuickBrainNote();
     this._renderScenarioPanel();
   }
 
   _renderScenarioPanel() {
     const scenarios = this._getScenariosData();
     const lobes = this._getLobesData();
-    const scenario = this._getCurrentScenario();
+    const scenario = this._getEffectiveScenario();
     const step = scenario.steps[this.scenarioStepIndex];
     const isNegative = scenario.impactTone === 'negative';
     const inBrain = this.scenarioStage === 'brain';
+    const isReels = scenario.id === 'reels';
 
     const tabsHtml = scenarios
       .map(
@@ -694,17 +1145,21 @@ export class UIController {
       `
         : '';
 
-    const studyFocusHtml =
-      !inBrain && scenario.id === 'study'
+    const reelsBreakActionHtml =
+      !inBrain && isReels
         ? `
-        <div class="study-focus-bar" role="group" aria-label="${i18n.t('studyFocusLabel')}">
-          <span class="study-focus-label">${i18n.t('studyFocusLabel')}</span>
-          <div class="study-focus-pills">
-            <button type="button" class="study-focus-btn ${this.activeStudyFocus === 'overview' ? 'is-active' : ''}" data-study-focus="overview">${i18n.t('studyFocusOverview')}</button>
-            <button type="button" class="study-focus-btn ${this.activeStudyFocus === 'laptop' ? 'is-active' : ''}" data-study-focus="laptop">${i18n.t('studyFocusLaptop')}</button>
-            <button type="button" class="study-focus-btn ${this.activeStudyFocus === 'bookshelf' ? 'is-active' : ''}" data-study-focus="bookshelf">${i18n.t('studyFocusBookshelf')}</button>
-          </div>
-        </div>
+        <button type="button" class="btn btn-break ${this.reelsBreakActive ? 'is-active' : ''}" data-reels-break>
+          ${i18n.t(this.reelsBreakActive ? 'reelsResumeBtn' : 'reelsBreakBtn')}
+        </button>
+      `
+        : '';
+
+    const reelsBrainSwitchHtml =
+      inBrain && isReels
+        ? `
+        <button type="button" class="btn btn-break btn-break-brain ${this.reelsBreakActive ? 'is-active' : ''}" data-reels-break>
+          ${i18n.t(this.reelsBreakActive ? 'reelsBackToScrollBrainBtn' : 'reelsBreakBrainBtn')}
+        </button>
       `
         : '';
 
@@ -712,10 +1167,12 @@ export class UIController {
       ? `
         <div class="activity-stage-box ${isNegative ? 'is-negative' : ''}">
           <p class="activity-caption">${scenario.activityCaption}</p>
-          ${studyFocusHtml}
-          <button type="button" class="btn btn-primary btn-dive ${isNegative ? 'is-negative' : ''}" data-dive-in>
-            ${i18n.t('diveInBtn')}
-          </button>
+          <div class="activity-stage-actions">
+            ${reelsBreakActionHtml}
+            <button type="button" class="btn btn-primary btn-dive ${isNegative ? 'is-negative' : ''}" data-dive-in>
+              ${i18n.t('diveInBtn')}
+            </button>
+          </div>
         </div>
 
         <div class="timeline-list">
@@ -724,9 +1181,11 @@ export class UIController {
       `
       : `
         <div class="back-to-activity-bar">
-          <span>${i18n.t('inBrainBarTitle')}</span>
+          <span>${i18n.t(isReels && this.reelsBreakActive ? 'inBrainBreakBarTitle' : 'inBrainBarTitle')}</span>
           <button type="button" class="btn-link" data-dive-out>${i18n.t('backToActivity')}</button>
         </div>
+
+        ${reelsBrainSwitchHtml}
 
         <div class="timeline-list">
           ${timelineHtml}
@@ -748,6 +1207,21 @@ export class UIController {
         </div>
       `;
 
+    const studyHotspotsHtml =
+      !inBrain && scenario.id === 'study'
+        ? `
+        <div class="study-hotspots-bar" role="group" aria-label="${i18n.t('studyHotspotsLabel')}">
+          <span class="study-hotspots-label">${i18n.t('studyHotspotsLabel')}</span>
+          <div class="study-hotspots-row">
+            <button type="button" class="study-hotspot-chip ${this.activeStudyFocus === 'overview' ? 'is-active' : ''}" data-study-focus="overview">${i18n.t('studyHotspotOverview')}</button>
+            <button type="button" class="study-hotspot-chip ${this.activeStudyFocus === 'laptop' ? 'is-active' : ''}" data-study-focus="laptop">${i18n.t('studyHotspotLaptop')}</button>
+            <button type="button" class="study-hotspot-chip ${this.activeStudyFocus === 'bookshelf' ? 'is-active' : ''}" data-study-focus="bookshelf">${i18n.t('studyHotspotBookshelf')}</button>
+            <button type="button" class="study-hotspot-chip ${this.activeStudyFocus === 'corkboard' ? 'is-active' : ''}" data-study-focus="corkboard">${i18n.t('studyHotspotCorkboard')}</button>
+          </div>
+        </div>
+      `
+        : '';
+
     this.panelContent.innerHTML = `
       <div class="panel-stage animate-enter">
         <div class="scenario-tabs" role="tablist" aria-label="${i18n.t('scenariosNavAria')}">
@@ -760,6 +1234,7 @@ export class UIController {
         <p class="editorial-lead">${scenario.lead}</p>
 
         ${audioWidgetHtml}
+        ${studyHotspotsHtml}
         ${stageBodyHtml}
         ${breathingWidgetHtml}
 
@@ -767,6 +1242,12 @@ export class UIController {
           <div class="tip-title">${scenario.dailyTipTitle}</div>
           <p class="tip-body">${scenario.dailyTip}</p>
         </div>
+
+        ${this._renderEvidenceAndRefsHtml({
+          evidenceLevel: scenario.evidenceLevel,
+          evidenceNote: scenario.evidenceNote,
+          references: scenario.references
+        })}
       </div>
     `;
 
@@ -774,6 +1255,7 @@ export class UIController {
     this._breathRing = this.panelContent.querySelector('#breath-ring');
     this._breathPhaseText = this.panelContent.querySelector('#breath-phase');
     this._breathCounterText = this.panelContent.querySelector('#breath-counter');
+    this._syncMobileHandleMeta();
 
     // Senaryo seçimi
     this.panelContent.querySelectorAll('[data-scenario-id]').forEach((btn) => {
@@ -796,15 +1278,19 @@ export class UIController {
       });
     });
 
-    // Beynin içine dalış / Aktiviteye dönüş
     this.panelContent.querySelectorAll('[data-study-focus]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.focusStudyTarget(btn.dataset.studyFocus);
       });
     });
 
+    // Beynin içine dalış / Aktiviteye dönüş
     this.panelContent.querySelector('[data-dive-in]')?.addEventListener('click', () => {
       this.enterScenarioBrain(0);
+    });
+
+    this.panelContent.querySelector('[data-reels-break]')?.addEventListener('click', () => {
+      this.toggleReelsBreak();
     });
 
     this.panelContent.querySelector('[data-dive-out]')?.addEventListener('click', () => {
@@ -841,7 +1327,13 @@ export class UIController {
     });
 
     this.panelContent.querySelector('[data-audio-toggle]')?.addEventListener('click', () => {
-      this.sound.togglePlay();
+      if (this.sound.isPlaying) {
+        this._musicManualPause = true;
+        this.sound.stop();
+      } else {
+        this._musicManualPause = false;
+        this.sound.start();
+      }
     });
 
     this.panelContent.querySelector('[data-audio-mute]')?.addEventListener('click', () => {
@@ -851,9 +1343,10 @@ export class UIController {
     this.panelContent.querySelector('[data-breath-toggle]')?.addEventListener('click', () => {
       if (this.breathingActive) {
         this._stopBreathingExercise();
-      } else {
-        this._startBreathingExercise();
+        this._applyScenarioBrainStep(false);
+        return;
       }
+      this._startBreathingExercise();
       const btn = this.panelContent.querySelector('[data-breath-toggle]');
       const card = this.panelContent.querySelector('.breath-card');
       if (btn) btn.textContent = i18n.t(this.breathingActive ? 'breathStop' : 'breathStart');
@@ -864,6 +1357,7 @@ export class UIController {
   _startBreathingExercise() {
     this.breathingActive = true;
     this.breathingElapsed = 0;
+    this.quickNoteCollapsed = false;
 
     this.brainModel.setActiveRegions(['frontal', 'limbic', 'brainstem']);
     this.brainModel.setEffectMode('calm');
@@ -874,6 +1368,8 @@ export class UIController {
     ]);
     this._syncXrayState(true);
     this.brainModel.setCalmFactor(0.95);
+    this._renderQuickBrainNote();
+    this._syncMobileHandleMeta();
   }
 
   _stopBreathingExercise() {
@@ -885,10 +1381,306 @@ export class UIController {
     if (this._breathRing) this._breathRing.style.transform = 'scale(0.76)';
     if (this._breathPhaseText) this._breathPhaseText.textContent = '4 · 4 · 6';
     if (this._breathCounterText) this._breathCounterText.textContent = i18n.t('breathReady');
+    this._renderQuickBrainNote();
+    this._syncMobileHandleMeta();
   }
 
   // =========================================================================
-  // MOD 3: LOBLARI KEŞFET (SERBEST 3D İNCELEME)
+  // MOD 3: ZİHİN GELİŞİMİ (3B AKTİVİTE DİORAMASI <-> BEYNİN İÇİNE DALIŞ!)
+  // =========================================================================
+
+  _selectGrowthActivity(growthId, { immediateSwitch = false, useDefaultGender = true } = {}) {
+    const list = this._getGrowthData();
+    const item = list.find((g) => g.id === growthId) || list[0];
+    if (!item) return;
+
+    this.growthId = item.id;
+    this.growthStage = 'activity';
+    this._pianoManualPause = false;
+    if (useDefaultGender && item.defaultGender) {
+      this.characterGender = item.defaultGender;
+    }
+    this.diorama.setGender(this.characterGender);
+    this.diorama.setScenario(`growth_${item.id}`);
+    this._syncPianoPlayback();
+
+    this.autoRotate = false;
+    this.camera.setAutoRotate(false);
+    this._syncCameraZoomProfile();
+    this._syncRotateButton();
+    this._syncXrayState(false);
+    this.brainModel.setHoveredRegion(null);
+
+    if (!immediateSwitch && this.dive.viewState === 'brain') {
+      this.dive.emergeToActivity();
+    } else {
+      this.dive.showActivityImmediate(true);
+    }
+
+    this._renderActiveFlowPill([]);
+    this._syncFloatingActionButtons();
+    this._setCanvasHint(i18n.t('hintGrowthDiorama'));
+    this._renderQuickBrainNote();
+    this._renderGrowthPanel();
+  }
+
+  enterGrowthBrain() {
+    const item = this._getCurrentGrowthItem();
+    if (!item) return;
+
+    this.growthStage = 'brain';
+    this.quickNoteCollapsed = false;
+
+    this._syncCameraZoomProfile();
+    this._setFloatingDiveVisible(false);
+    this._setCanvasHint(i18n.t('hintGrowth'));
+
+    const calmVal = item.calmFactor || 0;
+    this.brainModel.setActiveRegions(item.activeRegions);
+    this.brainModel.setEffectMode(item.effectMode || 'harmonic');
+    this.brainModel.setCalmFactor(calmVal);
+    this.neuralPulse.setPulseMode(item.pulseMode || 'harmonic');
+    this.neuralPulse.setCalmFactor(calmVal);
+    this.neuralPulse.setPathways(item.pulsePaths);
+    this._syncXrayState(Boolean(item.translucentCortex));
+
+    this.autoRotate = false;
+    this.camera.setAutoRotate(false);
+    this._syncRotateButton();
+
+    this.dive.diveIntoBrain(item.camera, item.accentColor);
+    this._renderActiveFlowPill(item.activeRegions);
+    this._renderQuickBrainNote();
+    this._renderGrowthPanel();
+  }
+
+  returnToGrowthActivity() {
+    this.growthStage = 'activity';
+    this.autoRotate = false;
+    this.camera.setAutoRotate(false);
+    this._syncCameraZoomProfile();
+    this._syncRotateButton();
+    this._syncXrayState(false);
+    this.brainModel.setCalmFactor(0);
+    this.neuralPulse.setCalmFactor(0);
+
+    this.dive.emergeToActivity();
+    this._renderActiveFlowPill([]);
+    this._syncFloatingActionButtons();
+    this._setCanvasHint(i18n.t('hintGrowthDiorama'));
+    this._renderQuickBrainNote();
+    this._renderGrowthPanel();
+  }
+
+  _applyGrowthBrainView(animateCamera = true) {
+    if (this.dive.isTransitioning()) {
+      this.dive.showBrainImmediate();
+    }
+    const item = this._getCurrentGrowthItem();
+    if (!item) return;
+
+    this._setCanvasHint(i18n.t('hintGrowth'));
+
+    const calmVal = item.calmFactor || 0;
+    this.brainModel.setActiveRegions(item.activeRegions);
+    this.brainModel.setEffectMode(item.effectMode || 'harmonic');
+    this.brainModel.setCalmFactor(calmVal);
+    this.neuralPulse.setPulseMode(item.pulseMode || 'harmonic');
+    this.neuralPulse.setCalmFactor(calmVal);
+    this.neuralPulse.setPathways(item.pulsePaths);
+    this._syncXrayState(Boolean(item.translucentCortex));
+
+    if (animateCamera && item.camera) {
+      this.camera.flyTo(item.camera.position, item.camera.target, 1.05);
+    }
+
+    this._renderActiveFlowPill(item.activeRegions);
+    this._renderQuickBrainNote();
+    this._renderGrowthPanel();
+  }
+
+  _renderGrowthPanel() {
+    const list = this._getGrowthData();
+    const item = this._getCurrentGrowthItem();
+    const lobes = this._getLobesData();
+    const isDark = this.getTheme() === 'dark';
+    const inBrain = this.growthStage === 'brain';
+
+    const tabsHtml = list
+      .map(
+        (g) => `
+        <button
+          type="button"
+          class="scenario-pill ${g.id === item.id ? 'is-active' : ''}"
+          data-growth-id="${g.id}"
+        >
+          <span class="pill-dot" style="background:${g.accentColor}"></span>
+          <span>${g.shortTitle}</span>
+        </button>
+      `
+      )
+      .join('');
+
+    const toolbarHtml = `
+      <div class="activity-toolbar">
+        <div class="lobe-badge growth-badge" style="margin-bottom:0">
+          <span class="pill-dot" style="background:${item.accentColor}"></span>
+          <span>${item.badge}</span>
+        </div>
+        <div class="gender-switch" role="group" aria-label="${i18n.t('genderAria')}">
+          <button type="button" class="gender-btn ${this.characterGender === 'female' ? 'is-active' : ''}" data-growth-gender="female">${i18n.t('genderFemale')}</button>
+          <button type="button" class="gender-btn ${this.characterGender === 'male' ? 'is-active' : ''}" data-growth-gender="male">${i18n.t('genderMale')}</button>
+        </div>
+      </div>
+    `;
+
+    const regionChipsHtml = item.activeRegions
+      .map((rid) => {
+        const lobe = lobes[rid];
+        if (!lobe) return '';
+        const col = isDark ? lobe.colorDark : lobe.colorLight;
+        return `
+          <button type="button" class="growth-region-pill" data-growth-lobe="${rid}">
+            <span class="pill-dot" style="background:${col}"></span>
+            <span>${lobe.shortName || lobe.name}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    const effectsHtml = item.effects.map((ef) => `<li>${ef}</li>`).join('');
+
+    const stageActionHtml = !inBrain
+      ? `
+        <div class="activity-stage-box">
+          <button type="button" class="btn btn-primary btn-dive" data-growth-dive-in>
+            ${i18n.t('diveInBtn')}
+          </button>
+        </div>
+      `
+      : `
+        <div class="back-to-activity-bar">
+          <span>${i18n.t('inBrainGrowthBarTitle')}</span>
+          <button type="button" class="btn-link" data-growth-dive-out>${i18n.t('backToActivity')}</button>
+        </div>
+      `;
+
+    const pianoCardHtml =
+      item.id === 'instrument' && this.piano
+        ? `
+        <div class="audio-card">
+          <div class="audio-header" style="margin-bottom:0">
+            <div>
+              <div class="audio-label">
+                ${i18n.t('pianoLabel')} · <span data-piano-measure>${i18n.t('pianoMeasure', {
+                  cur: Math.floor(this.piano.stepIndex / 12) + 1,
+                  total: 12
+                })}</span>
+              </div>
+              <div class="audio-sub">${i18n.t('pianoSub')}</div>
+            </div>
+            <div class="audio-controls">
+              <button type="button" class="btn-chip ${this.piano.isPlaying ? 'is-playing' : ''}" data-piano-toggle>
+                ${i18n.t(this.piano.isPlaying ? 'pianoPause' : 'pianoPlay')}
+              </button>
+              <button type="button" class="btn-chip btn-chip-subtle ${this.piano.isMuted ? 'is-muted' : ''}" data-piano-mute>
+                ${i18n.t(this.piano.isMuted ? 'audioUnmute' : 'audioMute')}
+              </button>
+            </div>
+          </div>
+        </div>
+      `
+        : '';
+
+    this.panelContent.innerHTML = `
+      <div class="panel-stage animate-enter">
+        <div class="explore-hint">${i18n.t('growthEyebrow')}</div>
+
+        <div class="growth-tabs" role="tablist" aria-label="${i18n.t('growthNavAria')}">
+          ${tabsHtml}
+        </div>
+
+        ${toolbarHtml}
+
+        <h2 class="editorial-title editorial-title-sm">${item.title}</h2>
+        <p class="editorial-lead">${item.summary}</p>
+
+        ${pianoCardHtml}
+        ${stageActionHtml}
+
+        <div class="detail-section">
+          <h3 class="detail-heading">${i18n.t('growthRegionsHeading')}</h3>
+          <div class="growth-regions-row">${regionChipsHtml}</div>
+        </div>
+
+        <div class="detail-section">
+          <h3 class="detail-heading">${i18n.t('growthEffectsHeading')}</h3>
+          <ul class="detail-list">${effectsHtml}</ul>
+        </div>
+
+        <div class="tip-callout">
+          <div class="tip-title">${i18n.t('growthTipHeading')}</div>
+          <p class="tip-body">${item.practiceTip}</p>
+        </div>
+
+        ${this._renderEvidenceAndRefsHtml({
+          evidenceLevel: item.evidenceLevel,
+          evidenceNote: item.evidenceNote,
+          references: item.references
+        })}
+      </div>
+    `;
+
+    this._syncMobileHandleMeta();
+
+    this.panelContent.querySelectorAll('[data-growth-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._selectGrowthActivity(btn.dataset.growthId);
+      });
+    });
+
+    this.panelContent.querySelectorAll('[data-growth-gender]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.characterGender = btn.dataset.growthGender;
+        this.diorama.setGender(this.characterGender);
+        this.panelContent.querySelectorAll('[data-growth-gender]').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.growthGender === this.characterGender);
+        });
+      });
+    });
+
+    this.panelContent.querySelector('[data-growth-dive-in]')?.addEventListener('click', () => {
+      this.enterGrowthBrain();
+    });
+
+    this.panelContent.querySelector('[data-growth-dive-out]')?.addEventListener('click', () => {
+      this.returnToGrowthActivity();
+    });
+
+    this.panelContent.querySelectorAll('[data-growth-lobe]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.handleRegionClick(btn.dataset.growthLobe);
+      });
+    });
+
+    this.panelContent.querySelector('[data-piano-toggle]')?.addEventListener('click', () => {
+      if (!this.piano) return;
+      if (this.piano.isPlaying) {
+        this._pianoManualPause = true;
+        this.piano.pause();
+      } else {
+        this._pianoManualPause = false;
+        this.piano.resume();
+      }
+    });
+
+    this.panelContent.querySelector('[data-piano-mute]')?.addEventListener('click', () => {
+      this.piano?.toggleMute();
+    });
+  }
+
+  // =========================================================================
+  // MOD 4: LOBLARI KEŞFET (SERBEST 3D İNCELEME)
   // =========================================================================
 
   _applyExploreLobe(lobeId, animateCamera = true) {
@@ -915,6 +1707,7 @@ export class UIController {
     }
 
     this._renderActiveFlowPill([lobeId]);
+    this._syncMobileHandleMeta();
 
     const chipsHtml = LOBES_ORDER.map((id) => {
       const item = lobes[id];
@@ -996,11 +1789,93 @@ export class UIController {
       this._renderActiveFlowPill([this.selectedLobeId]);
     } else if (this.mode === 'scenarios' && this.scenarioStage === 'brain') {
       this._renderActiveFlowPill(
-        this._getCurrentScenario().steps[this.scenarioStepIndex].activeRegions
+        this._getEffectiveScenario().steps[this.scenarioStepIndex].activeRegions
       );
+      this._renderQuickBrainNote();
+    } else if (this.mode === 'growth') {
+      const item = this._getCurrentGrowthItem();
+      this.panelContent.querySelectorAll('[data-growth-lobe]').forEach((btn) => {
+        const lobe = lobes[btn.dataset.growthLobe];
+        const dot = btn.querySelector('.pill-dot');
+        if (lobe && dot) {
+          dot.style.background = isDark ? lobe.colorDark : lobe.colorLight;
+        }
+      });
+      if (this.growthStage === 'brain') {
+        this._renderActiveFlowPill(item.activeRegions);
+      }
+      this._renderQuickBrainNote();
     } else if (this.mode === 'intro') {
       this._renderActiveFlowPill(this._getIntroSteps()[this.introIndex].highlightRegions);
     }
+    this._syncMobileHandleMeta();
+  }
+
+  _setMobileDrawerState(state) {
+    const valid = state === 'collapsed' || state === 'expanded' ? state : 'half';
+    this.mobileDrawerState = valid;
+    const isCollapsed = valid === 'collapsed';
+    const isExpanded = valid === 'expanded';
+
+    if (this.sidePanel) {
+      this.sidePanel.classList.toggle('is-collapsed', isCollapsed);
+      this.sidePanel.classList.toggle('is-expanded', isExpanded);
+    }
+    if (this.btnPanelToggle) {
+      this.btnPanelToggle.setAttribute('aria-expanded', String(!isCollapsed));
+    }
+    this.camera.setMobileDrawerCollapsed?.(isCollapsed);
+    this._syncMobileHandleMeta();
+  }
+
+  _syncMobileHandleMeta() {
+    if (!this.panelHandleTitle || !this.panelHandleActionText) return;
+
+    const isDark = this.getTheme() === 'dark';
+    const isCollapsed = this.mobileDrawerState === 'collapsed';
+    let dotColor = 'var(--accent)';
+    let titleText = i18n.t('panelHandle');
+
+    if (this.mode === 'explore') {
+      const lobe = this._getLobesData()[this.selectedLobeId];
+      if (lobe) {
+        dotColor = isDark ? lobe.colorDark : lobe.colorLight;
+        titleText = lobe.name;
+      }
+    } else if (this.mode === 'scenarios') {
+      const sc = this._getEffectiveScenario();
+      if (sc) {
+        dotColor = sc.accentColor;
+        if (this.scenarioStage === 'brain') {
+          const step = sc.steps[this.scenarioStepIndex];
+          const lobe = this._getLobesData()[step?.region];
+          titleText = lobe ? `${lobe.shortName || lobe.name} · ${this.scenarioStepIndex + 1}/${sc.steps.length}` : sc.shortTitle;
+        } else {
+          titleText = sc.id === 'reels' && this.reelsBreakActive ? sc.impactLabel.split('·')[1]?.trim() || sc.shortTitle : sc.shortTitle;
+        }
+      }
+    } else if (this.mode === 'growth') {
+      const list = this._getGrowthData();
+      const idx = list.findIndex((g) => g.id === this.growthId);
+      const item = list[idx] || list[0];
+      if (item) {
+        dotColor = item.accentColor;
+        titleText = `${item.shortTitle} · ${idx + 1}/${list.length}`;
+      }
+    } else if (this.mode === 'intro') {
+      const step = this._getIntroSteps()[this.introIndex];
+      if (step) {
+        titleText = `${step.stepLabel} · ${step.eyebrow}`;
+      }
+    }
+
+    if (this.panelHandleDot) {
+      this.panelHandleDot.style.background = dotColor;
+    }
+    this.panelHandleTitle.textContent = titleText;
+    this.panelHandleActionText.textContent = isCollapsed
+      ? i18n.t(this.mode === 'explore' ? 'panelDetailsUp' : 'panelSlideUp')
+      : i18n.t('panelSlideDown');
   }
 
   // =========================================================================
@@ -1008,9 +1883,41 @@ export class UIController {
   // =========================================================================
 
   _setFloatingDiveVisible(visible, isNegative = false) {
-    if (!this.btnDiveFloating) return;
-    this.btnDiveFloating.hidden = !visible;
-    this.btnDiveFloating.classList.toggle('is-negative', Boolean(isNegative));
+    if (this.btnDiveFloating) {
+      this.btnDiveFloating.hidden = !visible;
+      this.btnDiveFloating.classList.toggle('is-negative', Boolean(isNegative));
+    }
+    if (!visible && this.btnReelsBreakFloating) {
+      this.btnReelsBreakFloating.hidden = true;
+    }
+  }
+
+  _syncFloatingActionButtons() {
+    const inScenarioActivity = this.mode === 'scenarios' && this.scenarioStage === 'activity';
+    const inGrowthActivity = this.mode === 'growth' && this.growthStage === 'activity';
+    if (!inScenarioActivity && !inGrowthActivity) {
+      this._setFloatingDiveVisible(false);
+      return;
+    }
+
+    if (inGrowthActivity) {
+      this._setFloatingDiveVisible(true, false);
+      if (this.btnReelsBreakFloating) this.btnReelsBreakFloating.hidden = true;
+      return;
+    }
+
+    const scenario = this._getEffectiveScenario();
+    this._setFloatingDiveVisible(true, scenario.impactTone === 'negative');
+
+    if (this.btnReelsBreakFloating) {
+      const showBreak = this.scenarioId === 'reels';
+      this.btnReelsBreakFloating.hidden = !showBreak;
+      this.btnReelsBreakFloating.classList.toggle('is-active', this.reelsBreakActive);
+      const lbl = this.btnReelsBreakFloating.querySelector('.break-cta-label');
+      if (lbl) {
+        lbl.textContent = i18n.t(this.reelsBreakActive ? 'reelsResumeBtn' : 'reelsBreakFloatingBtn');
+      }
+    }
   }
 
   _setCanvasHint(text) {
@@ -1061,12 +1968,116 @@ export class UIController {
     this.activeFlowPill.classList.add('is-visible');
   }
 
+  /**
+   * Günlük Hayat modunda beynin içine girildiğinde mobil ve masaüstünde
+   * göze batmadan okunabilen kısa, özet beyin bilgi notunu günceller.
+   */
+  _renderQuickBrainNote() {
+    if (!this.quickNoteEl) return;
+
+    const inScenarioBrain = this.mode === 'scenarios' && this.scenarioStage === 'brain';
+    const inGrowth = this.mode === 'growth' && this.growthStage === 'brain';
+    if (!inScenarioBrain && !inGrowth) {
+      this.quickNoteEl.hidden = true;
+      return;
+    }
+
+    const isDark = this.getTheme() === 'dark';
+    const lobes = this._getLobesData();
+
+    let accent = 'var(--accent)';
+    let label = '';
+    let noteHtml = '';
+    let isNegative = false;
+    let hideNav = false;
+    let curIdx = 0;
+    let totalCount = 0;
+
+    if (inGrowth) {
+      const list = this._getGrowthData();
+      curIdx = Math.max(0, list.findIndex((g) => g.id === this.growthId));
+      totalCount = list.length;
+      const item = list[curIdx] || list[0];
+      accent = item.accentColor;
+      label = item.shortTitle;
+      noteHtml = item.quickNote;
+      hideNav = totalCount <= 1;
+    } else {
+      const scenario = this._getEffectiveScenario();
+      const step = scenario.steps[this.scenarioStepIndex];
+      const lobe = lobes[step.region];
+      curIdx = this.scenarioStepIndex;
+      totalCount = scenario.steps.length;
+
+      accent = scenario.accentColor;
+      label = scenario.shortTitle;
+      noteHtml = step.quickNote || step.text;
+
+      if (this.breathingActive) {
+        accent = isDark ? '#5cc4b2' : '#257e72';
+        label = i18n.t('quickNoteBreathingLabel');
+        noteHtml = i18n.t('quickNoteBreathingText');
+        hideNav = true;
+      } else {
+        isNegative = scenario.impactTone === 'negative';
+        if (isNegative) {
+          accent = isDark ? '#f06a7a' : '#c83446';
+        } else if (lobe) {
+          accent = isDark ? lobe.colorDark : lobe.colorLight;
+        }
+        label = lobe ? lobe.name : scenario.shortTitle;
+        hideNav = totalCount <= 1;
+      }
+    }
+
+    this.quickNoteEl.style.setProperty('--bqn-accent', accent);
+    if (this.quickNoteDot) this.quickNoteDot.style.background = accent;
+    if (this.quickNoteReopenDot) this.quickNoteReopenDot.style.background = accent;
+    if (this.quickNoteLabel) this.quickNoteLabel.textContent = label;
+    if (this.quickNoteText) this.quickNoteText.innerHTML = noteHtml;
+
+    if (this.quickNoteStepCount) {
+      this.quickNoteStepCount.hidden = hideNav;
+      this.quickNoteStepCount.textContent = `${curIdx + 1}/${totalCount}`;
+    }
+    if (this.btnQuickNotePrev) {
+      this.btnQuickNotePrev.hidden = hideNav;
+      this.btnQuickNotePrev.disabled = curIdx <= 0;
+    }
+    if (this.btnQuickNoteNext) {
+      this.btnQuickNoteNext.hidden = hideNav;
+      this.btnQuickNoteNext.disabled = curIdx >= totalCount - 1;
+    }
+
+    if (this.quickNoteCard) {
+      this.quickNoteCard.classList.toggle('is-negative', isNegative);
+      this.quickNoteCard.hidden = this.quickNoteCollapsed;
+    }
+    if (this.btnQuickNoteReopen) {
+      this.btnQuickNoteReopen.hidden = !this.quickNoteCollapsed;
+    }
+
+    this.quickNoteEl.hidden = false;
+  }
+
   update(delta) {
-    // 1. Müzik ekolayzır çubukları
+    // 1. Müzik ekolayzır çubukları (gerçek zamanlı Web Audio FFT — ~30 Hz DOM hız sınırlı, duraklatıldığında 0 yazma!)
     if (this._eqBars.length && this.mode === 'scenarios' && this.scenarioId === 'music') {
-      const bars = this.sound.getSpectrumBars(this._eqBars.length);
-      for (let i = 0; i < this._eqBars.length; i++) {
-        this._eqBars[i].style.transform = `scaleY(${bars[i].toFixed(3)})`;
+      if (this.sound.isPlaying) {
+        this._eqWasReset = false;
+        this._eqAccum = (this._eqAccum || 0) + delta;
+        if (this._eqAccum >= 0.032) {
+          this._eqAccum = 0;
+          const bars = this.sound.getSpectrumBars(this._eqBars.length);
+          for (let i = 0; i < this._eqBars.length; i++) {
+            this._eqBars[i].style.transform = `scaleY(${bars[i].toFixed(3)})`;
+          }
+        }
+      } else if (!this._eqWasReset) {
+        this._eqWasReset = true;
+        for (let i = 0; i < this._eqBars.length; i++) {
+          this._eqBars[i].style.transform = 'scaleY(0.080)';
+        }
       }
     }
 

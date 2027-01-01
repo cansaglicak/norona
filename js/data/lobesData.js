@@ -18,7 +18,7 @@ export const LOBES_DATA = {
     summary:
       'Alnın hemen arkasında yer alan frontal lob, beynin “yönetim kurulu”dur. Plan yapmanı, dikkatini toplamanı, dürtülerini kontrol etmeni ve istemli hareketleri başlatmanı sağlar.',
     functions: [
-      'Odaklanma, problem çözme ve stratejik planlama (Prefrontal Korteks)',
+      'Odaklanma, problem çözme ve stratejik planlama (prefrontal korteks)',
       'İstemli kas hareketlerinin planlanması ve konuşma üretimi (Broca alanı)',
       'Duygusal tepkileri dengeleme ve uzun vadeli kararlar alma'
     ],
@@ -120,7 +120,7 @@ export const LOBES_DATA = {
     colorDark: '#DE7181',
     colorLight: '#BC4759',
     summary:
-      'Arka alt kısımda sıkı katmanlarla yerleşen serebellum, beynin hacminin yalnızca %10’unu kaplasa da tüm nöronların yarısından fazlasını barındırır. Hareketleri akıcı ve ritmik kılar.',
+      'Arka alt kısımda sıkı katmanlarla yerleşen serebellum, beynin hacminin yalnızca ~%10’unu kaplasa da tüm nöronların yaklaşık %80’ini (~69 milyar nöron) barındırır. Hareketleri akıcı ve ritmik kılar.',
     functions: [
       'Duruş, denge ve ince motor koordinasyon (klavye yazmak, bisiklet sürmek)',
       'Müzikte ritim ve zamanlama hassasiyeti',
@@ -142,15 +142,15 @@ export const LOBES_DATA = {
     name: 'Beyin Sapı',
     shortName: 'Beyin Sapı',
     latinName: 'Truncus encephali',
-    roleTag: 'Yaşamsal Otopilot',
+    roleTag: 'Orta Beyin · Pons · Medulla',
     colorDark: '#C48F69',
     colorLight: '#9A643F',
     summary:
-      'Beyni omuriliğe bağlayan bu kadim yapı, sen hiç düşünmeden nefes almanı, kalbinin düzenli atmasını ve uyanıklık seviyenin dengelenmesini sağlayan yaşamsal otopilottur.',
+      'Beyni omuriliğe bağlayan bu yapı üç anatomik bölümden oluşur: orta beyin (Mesencephalon), pons (köprü) ve omurilik soğanı (Medulla oblongata). Solunum, kalp ritmi, uyanıklık ve kraniyal sinir yollarını yöneten yaşamsal merkezdir.',
     functions: [
-      'Solunum, kalp hızı ve kan basıncının otomatik düzenlenmesi',
-      'Uyku-uyanıklık döngüsü ve dikkat açıklığı (Retiküler aktive edici sistem)',
-      'Yutkunma, öksürme ve ani irkilme gibi koruyucu refleksler'
+      'Orta beyin (Mesencephalon): Görme-işitme refleksleri (kollikuluslar) ve motor yollar (serebral pedinküller)',
+      'Pons: Beyincik ile korteks arasında köprü (serebellar pedinküller), solunum ritmi ve uyku düzeni',
+      'Omurilik soğanı (Medulla oblongata): Solunum, kalp hızı, kan basıncı ve koruyucu refleksler (yutkunma, öksürme)'
     ],
     dailySign:
       'Stres altında kalbinin bir anda hızlanması ve nefesinin yüzeyselleşmesi, beyin sapındaki otonom merkezlerin “savaş ya da kaç” komutunu devreye almasındandır.',
@@ -172,14 +172,14 @@ export const LOBES_DATA = {
     colorDark: '#54B4FF',
     colorLight: '#2476CC',
     summary:
-      'Beynin tam kalbinde yer alan limbik sistem (Amigdala, Hipokampus, Talamus ve Singulat korteks), deneyimlerine duygusal anlam yükler ve önemli anıları uzun süreli belleğe işler.',
+      'Beynin tam kalbinde yer alan limbik sistem (amigdala, hipokampus, talamus ve singulat korteks), deneyimlerine duygusal anlam yükler ve önemli anıları uzun süreli belleğe işler.',
     functions: [
       'Amigdala: Duygusal önem, korku/tehdit alarmı ve yoğun heyecan tepkisi',
       'Hipokampus: Kısa süreli deneyimleri kalıcı anılara ve mekân haritasına dönüştürme',
-      'Ödül ve motivasyon devreleri (Dopamin yanıtı ve keyif alma)'
+      'Ödül beklentisi ve motivasyon devreleri (Dopamin sinyali ve öğrenme)'
     ],
     dailySign:
-      'Eski bir koku ya da melodi duyduğunda yıllar öncesindeki bir anın bir anda tüm duygusuyla canlanması, limbik sistemin koku/ses ve hafızayı doğrudan bağlamasıdır.',
+      'Eski bir koku ya da melodi duyduğunda yıllar öncesindeki bir anın bir anda tüm duygusuyla canlanması, limbik sistemin bu duyusal ipuçlarını duygu ve hafızayla güçlü biçimde bağlamasıdır.',
     dailyTip:
       'Kaliteli uyku hipokampusun gün içi anıları sağlamlaştırması için şarttır; düzenli hareket ise amigdalanın stres hassasiyetini dengeler.',
     camera: {
@@ -260,7 +260,7 @@ const LOBES_EN_TEXT = {
     shortName: 'Cerebellum',
     roleTag: 'Balance, Rhythm & Precision',
     summary:
-      'Tucked tightly beneath the rear cortex, the cerebellum makes up only 10% of the brain’s volume yet holds more than half of all its neurons, keeping movement smooth and rhythmic.',
+      'Tucked tightly beneath the rear cortex, the cerebellum makes up only ~10% of the brain’s volume yet holds roughly 80% of all its neurons (~69 billion), keeping movement smooth and rhythmic.',
     functions: [
       'Posture, balance, and fine motor coordination (typing, cycling)',
       'Musical rhythm and millisecond-level timing accuracy',
@@ -274,13 +274,13 @@ const LOBES_EN_TEXT = {
   brainstem: {
     name: 'Brainstem',
     shortName: 'Brainstem',
-    roleTag: 'Vital Autopilot',
+    roleTag: 'Midbrain · Pons · Medulla',
     summary:
-      'Connecting the brain to the spinal cord, this ancient structure acts as your vital autopilot — regulating breathing, steady heartbeat, and alertness without conscious effort.',
+      'Connecting the cerebrum and cerebellum to the spinal cord, the brainstem comprises three anatomical divisions: Midbrain (Mesencephalon), Pons, and Medulla oblongata — governing vital autonomic rhythms and cranial pathways.',
     functions: [
-      'Automatic control of breathing, heart rate, and blood pressure',
-      'Sleep-wake cycle and arousal (Reticular activating system)',
-      'Protective reflexes such as swallowing, coughing, and startle responses'
+      'Midbrain (Mesencephalon): Visual/auditory orienting reflexes (colliculi) and descending cerebral peduncles',
+      'Pons: Bridge linking cerebral cortex and cerebellum (middle cerebellar peduncles) plus respiratory & sleep timing',
+      'Medulla oblongata: Autonomic control of breathing, heart rate, blood pressure, and protective reflexes'
     ],
     dailySign:
       'A sudden racing heart and shallow breathing under stress happen when autonomic brainstem centers trigger the “fight or flight” response.',
@@ -296,10 +296,10 @@ const LOBES_EN_TEXT = {
     functions: [
       'Amygdala: Emotional salience, threat detection, and excitement',
       'Hippocampus: Converting short-term experiences into lasting memories and spatial maps',
-      'Reward and motivation circuits (Dopamine signaling and pleasure)'
+      'Reward anticipation and motivation circuits (Dopamine signaling and learning)'
     ],
     dailySign:
-      'A familiar scent or melody instantly bringing back a vivid memory from years ago happens because the limbic system directly links sensory cues with memory.',
+      'A familiar scent or melody instantly bringing back a vivid memory from years ago happens because the limbic system strongly links sensory cues with emotion and memory.',
     dailyTip:
       'Quality sleep is essential for the hippocampus to consolidate daily memories, while regular movement steadies the amygdala’s stress sensitivity.'
   }

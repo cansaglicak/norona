@@ -5,8 +5,8 @@
  * imleci zarifçe takip eden anatomik bilgi etiketi.
  */
 
-import { getLobesData } from '../data/lobesData.js?v=v23';
-import { i18n } from '../i18n/i18n.js?v=v23';
+import { getLobesData } from '../data/lobesData.js?v=v26';
+import { i18n } from '../i18n/i18n.js?v=v39';
 
 export class BrainTooltip {
   constructor(element) {

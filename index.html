@@ -10,6 +10,26 @@
     content="İnsan beyninin çalışma mekanizmasını, loblarını ve günlük hayattaki etkileşimlerini Three.js ile keşfet."
   />
 
+  <!-- İlk boyamadan önce kayıtlı tema & dil tercihlerini uygula (yanlış tema flaşını önler!) -->
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('norona_theme_v1');
+        if (savedTheme === 'light' || savedTheme === 'dark') {
+          document.documentElement.setAttribute('data-theme', savedTheme);
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) {
+            metaTheme.setAttribute('content', savedTheme === 'dark' ? '#0f1622' : '#dad5cb');
+          }
+        }
+        var savedLang = localStorage.getItem('norona_lang_v1');
+        if (savedLang === 'tr' || savedLang === 'en') {
+          document.documentElement.lang = savedLang;
+        }
+      } catch (e) {}
+    })();
+  </script>
+
   <!-- Editoryal Tipografi (çevrimdışında zarif sistem yazı tiplerine düşer) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,9 +39,9 @@
   />
 
   <!-- Düzenli Modüler Stil Dosyaları -->
-  <link rel="stylesheet" href="./css/theme.css?v=v25" />
-  <link rel="stylesheet" href="./css/layout.css?v=v30" />
-  <link rel="stylesheet" href="./css/components.css?v=v31" />
+  <link rel="stylesheet" href="./css/theme.css?v=v27" />
+  <link rel="stylesheet" href="./css/layout.css?v=v36" />
+  <link rel="stylesheet" href="./css/components.css?v=v43" />
 
   <!-- Yerel, Çevrimdışı Çalışabilen Three.js Import Map -->
   <script type="importmap">
@@ -43,6 +63,62 @@
     <div class="loader-status" id="loader-status" data-i18n="loaderPreparing">Sahne hazırlanıyor...</div>
   </div>
 
+  <!-- Açılış Dil & Tema Seçim Menüsü -->
+  <div class="welcome-modal-backdrop" id="welcome-modal" role="dialog" aria-modal="true" aria-labelledby="welcome-title" hidden>
+    <div class="welcome-card">
+      <div class="welcome-brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="welcome-wordmark">NÖRONA</span>
+      </div>
+      <h2 class="welcome-title" id="welcome-title" data-i18n="welcomeTitle">Hoş Geldin</h2>
+      <p class="welcome-subtitle" data-i18n="welcomeSubtitle">Başlamadan önce dilini ve gözüne en rahat gelen temayı seçebilirsin.</p>
+
+      <div class="welcome-section">
+        <div class="welcome-label" data-i18n="welcomeLangLabel">Dil Seçimi · Language</div>
+        <div class="welcome-grid" role="group" data-i18n-aria="langSwitchAria" aria-label="Dil seçimi">
+          <button type="button" class="welcome-option" data-welcome-lang="tr" aria-pressed="true">
+            <span class="welcome-option-code">TR</span>
+            <span class="welcome-option-meta">
+              <span class="welcome-option-name">Türkçe</span>
+              <span class="welcome-option-sub">Türkçe devam et</span>
+            </span>
+          </button>
+          <button type="button" class="welcome-option" data-welcome-lang="en" aria-pressed="false">
+            <span class="welcome-option-code">EN</span>
+            <span class="welcome-option-meta">
+              <span class="welcome-option-name">English</span>
+              <span class="welcome-option-sub">Continue in English</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="welcome-section">
+        <div class="welcome-label" data-i18n="welcomeThemeLabel">Görünüm Teması</div>
+        <div class="welcome-grid" role="group" data-i18n-aria="welcomeThemeAria" aria-label="Tema seçimi">
+          <button type="button" class="welcome-option" data-welcome-theme="dark" aria-pressed="true">
+            <span class="welcome-swatch welcome-swatch-dark" aria-hidden="true"></span>
+            <span class="welcome-option-meta">
+              <span class="welcome-option-name" data-i18n="themeDarkLabel">Koyu Tema</span>
+              <span class="welcome-option-sub" data-i18n="welcomeDarkDesc">Derin gece laciverti</span>
+            </span>
+          </button>
+          <button type="button" class="welcome-option" data-welcome-theme="light" aria-pressed="false">
+            <span class="welcome-swatch welcome-swatch-light" aria-hidden="true"></span>
+            <span class="welcome-option-meta">
+              <span class="welcome-option-name" data-i18n="themeLightLabel">Açık Tema</span>
+              <span class="welcome-option-sub" data-i18n="welcomeLightDesc">Yumuşak sıcak taş tonu</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary welcome-start-btn" id="btn-welcome-start" data-i18n="welcomeStartBtn">
+        Keşfetmeye Başla →
+      </button>
+    </div>
+  </div>
+
   <!-- Tam Ekran 3D WebGL Tuvali -->
   <canvas id="brain-canvas" data-i18n-aria="canvasAria" aria-label="Etkileşimli 3 boyutlu insan beyni modeli"></canvas>
 
@@ -55,17 +131,38 @@
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-title">NÖRONA</span>
       <span class="brand-sub" data-i18n="brandSub">İnsan Beyni Atlası</span>
+      <span class="mobile-active-mode" id="mobile-active-mode" data-i18n="navIntro">Beyin Nedir?</span>
     </div>
 
     <nav class="mode-nav" role="tablist" data-i18n-aria="navAria" aria-label="Uygulama bölümleri">
-      <button type="button" class="mode-btn is-active" data-mode-btn="intro" data-i18n="navIntro" role="tab" aria-selected="true">
-        Beyin Nedir?
+      <button type="button" class="mode-btn is-active" data-mode-btn="intro" role="tab" aria-selected="true">
+        <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 8v4l2.5 2.5"></path>
+        </svg>
+        <span data-i18n="navIntro">Beyin Nedir?</span>
       </button>
-      <button type="button" class="mode-btn" data-mode-btn="scenarios" data-i18n="navScenarios" role="tab" aria-selected="false">
-        Günlük Hayat
+      <button type="button" class="mode-btn" data-mode-btn="explore" role="tab" aria-selected="false">
+        <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+          <polyline points="2 12 12 17 22 12"></polyline>
+          <polyline points="2 17 12 22 22 17"></polyline>
+        </svg>
+        <span data-i18n="navExplore">Lobları Keşfet</span>
       </button>
-      <button type="button" class="mode-btn" data-mode-btn="explore" data-i18n="navExplore" role="tab" aria-selected="false">
-        Lobları Keşfet
+      <button type="button" class="mode-btn" data-mode-btn="scenarios" role="tab" aria-selected="false">
+        <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"></path>
+        </svg>
+        <span data-i18n="navScenarios">Günlük Hayat</span>
+      </button>
+      <button type="button" class="mode-btn" data-mode-btn="growth" role="tab" aria-selected="false">
+        <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+          <polyline points="16 7 22 7 22 13"></polyline>
+        </svg>
+        <span data-i18n="navGrowth">Bilişsel Gelişim</span>
       </button>
     </nav>
 
@@ -74,6 +171,11 @@
         <button type="button" class="lang-btn is-active" data-lang-btn="tr" aria-pressed="true">TR</button>
         <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="false">EN</button>
       </div>
+
+      <button type="button" class="quality-btn" id="btn-quality" data-quality="medium" aria-label="Grafik kalitesini değiştir" title="Grafik kalitesini değiştir (Düşük / Orta / Yüksek)">
+        <span class="quality-dot" aria-hidden="true"></span>
+        <span class="quality-label">Orta</span>
+      </button>
 
       <button type="button" class="theme-btn" id="btn-theme" data-mode="dark" aria-label="Açık atlas temasına geç">
         <!-- Güneş İkonu -->
@@ -87,8 +189,85 @@
         </svg>
         <span class="theme-label">Açık Tema</span>
       </button>
+
+      <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-expanded="false" aria-controls="mobile-nav-drawer" data-i18n-aria="mobileMenuOpenAria" aria-label="Menüyü aç">
+        <svg class="menu-icon icon-hamburger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+        <svg class="menu-icon icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
     </div>
   </header>
+
+  <!-- Mobil & Küçük Ekran Açılır Navigasyon Menüsü -->
+  <div class="mobile-nav-backdrop" id="mobile-nav-backdrop" hidden></div>
+  <nav class="mobile-nav-drawer" id="mobile-nav-drawer" hidden data-i18n-aria="navAria" aria-label="Uygulama bölümleri">
+    <div class="mobile-drawer-section">
+      <div class="mobile-drawer-label" data-i18n="mobileMenuSections">Bölümler</div>
+      <div class="mobile-drawer-links" role="tablist">
+        <button type="button" class="mobile-nav-item is-active" data-mode-btn="intro" data-close-drawer role="tab" aria-selected="true">
+          <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 8v4l2.5 2.5"></path>
+          </svg>
+          <span data-i18n="navIntro">Beyin Nedir?</span>
+        </button>
+        <button type="button" class="mobile-nav-item" data-mode-btn="explore" data-close-drawer role="tab" aria-selected="false">
+          <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 12 12 17 22 12"></polyline>
+            <polyline points="2 17 12 22 22 17"></polyline>
+          </svg>
+          <span data-i18n="navExplore">Lobları Keşfet</span>
+        </button>
+        <button type="button" class="mobile-nav-item" data-mode-btn="scenarios" data-close-drawer role="tab" aria-selected="false">
+          <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"></path>
+          </svg>
+          <span data-i18n="navScenarios">Günlük Hayat</span>
+        </button>
+        <button type="button" class="mobile-nav-item" data-mode-btn="growth" data-close-drawer role="tab" aria-selected="false">
+          <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+            <polyline points="16 7 22 7 22 13"></polyline>
+          </svg>
+          <span data-i18n="navGrowth">Bilişsel Gelişim</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-drawer-section mobile-drawer-prefs">
+      <div class="mobile-drawer-label" data-i18n="mobileMenuPrefs">Tercihler</div>
+      <div class="mobile-pref-row">
+        <span class="mobile-pref-name" data-i18n="mobilePrefLang">Dil</span>
+        <div class="mobile-seg-group" role="group" data-i18n-aria="langSwitchAria">
+          <button type="button" class="mobile-seg-btn" data-lang-btn="tr">TR</button>
+          <button type="button" class="mobile-seg-btn" data-lang-btn="en">EN</button>
+        </div>
+      </div>
+      <div class="mobile-pref-row">
+        <span class="mobile-pref-name" data-i18n="mobilePrefTheme">Tema</span>
+        <div class="mobile-seg-group" role="group" data-i18n-aria="welcomeThemeAria">
+          <button type="button" class="mobile-seg-btn" data-drawer-theme="dark" data-i18n="themeDarkShort">Koyu</button>
+          <button type="button" class="mobile-seg-btn" data-drawer-theme="light" data-i18n="themeLightShort">Açık</button>
+        </div>
+      </div>
+      <div class="mobile-pref-row">
+        <span class="mobile-pref-name" data-i18n="mobilePrefQuality">Grafik</span>
+        <div class="mobile-seg-group" role="group">
+          <button type="button" class="mobile-seg-btn" data-drawer-quality="low" data-i18n="qualityLow">Düşük</button>
+          <button type="button" class="mobile-seg-btn" data-drawer-quality="medium" data-i18n="qualityMedium">Orta</button>
+          <button type="button" class="mobile-seg-btn" data-drawer-quality="high" data-i18n="qualityHigh">Yüksek</button>
+        </div>
+      </div>
+    </div>
+  </nav>
 
   <!-- Sağ Editoryal Bilgi ve Etkileşim Paneli -->
   <aside class="side-panel" id="side-panel" data-i18n-aria="panelAria" aria-label="Bilgi paneli">
@@ -98,9 +277,20 @@
       id="btn-panel-toggle"
       aria-expanded="true"
       aria-controls="panel-content"
-      data-i18n="panelHandle"
     >
-      Bilgi Paneli
+      <span class="panel-grabber" aria-hidden="true"></span>
+      <span class="panel-handle-row">
+        <span class="panel-handle-context">
+          <span class="panel-handle-dot" id="panel-handle-dot" aria-hidden="true"></span>
+          <span class="panel-handle-title" id="panel-handle-title" data-i18n="panelHandle">Bilgi Paneli</span>
+        </span>
+        <span class="panel-handle-action">
+          <span class="panel-handle-action-text" id="panel-handle-action-text" data-i18n="panelSlideDown">Aşağı İndir</span>
+          <svg class="panel-handle-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </span>
+      </span>
     </button>
     <div class="panel-scroll" id="panel-content"></div>
   </aside>
@@ -108,11 +298,43 @@
   <!-- Aktif Bölgeleri Gösteren İnce Akış Çubuğu -->
   <div class="active-flow-pill" id="active-flow-pill" aria-live="polite"></div>
 
-  <!-- Aktivite Dioramasında Karakterin Beynine Dalış Düğmesi -->
-  <button type="button" class="dive-floating-cta" id="btn-dive-floating" hidden>
-    <span class="dive-pulse-dot" aria-hidden="true"></span>
-    <span class="dive-cta-label" data-i18n="diveFloatingCta">Beynin İçine Gir →</span>
-  </button>
+  <!-- Aktivite Dioraması Yüzen Eylem Düğmeleri -->
+  <div class="floating-cta-group" id="floating-cta-group">
+    <button type="button" class="dive-floating-cta" id="btn-dive-floating" hidden>
+      <span class="dive-pulse-dot" aria-hidden="true"></span>
+      <span class="dive-cta-label" data-i18n="diveFloatingCta">Beynin İçine Gir →</span>
+    </button>
+    <button type="button" class="break-floating-cta" id="btn-reels-break-floating" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+      </svg>
+      <span class="break-cta-label" data-i18n="reelsBreakFloatingBtn">Ara Ver</span>
+    </button>
+  </div>
+
+  <!-- Günlük Hayat Beyin Görünümü Kısa & Mobil Uyumlu Bilgi Notu -->
+  <aside class="brain-quick-note" id="brain-quick-note" data-i18n-aria="quickNoteAria" aria-label="Anlık beyin bilgi notu" aria-live="polite" hidden>
+    <div class="bqn-card" id="bqn-card">
+      <div class="bqn-header">
+        <span class="bqn-badge">
+          <span class="bqn-dot" id="bqn-dot" aria-hidden="true"></span>
+          <span class="bqn-label" id="bqn-label"></span>
+        </span>
+        <div class="bqn-actions">
+          <span class="bqn-step-count" id="bqn-step-count"></span>
+          <button type="button" class="bqn-nav-btn" id="bqn-prev" data-i18n-aria="quickNotePrevAria" aria-label="Önceki aşama">‹</button>
+          <button type="button" class="bqn-nav-btn" id="bqn-next" data-i18n-aria="quickNoteNextAria" aria-label="Sonraki aşama">›</button>
+          <button type="button" class="bqn-close-btn" id="bqn-close" data-i18n-aria="quickNoteCloseAria" aria-label="Bilgi notunu gizle">×</button>
+        </div>
+      </div>
+      <p class="bqn-text" id="bqn-text"></p>
+    </div>
+
+    <button type="button" class="bqn-reopen-pill" id="bqn-reopen" hidden>
+      <span class="bqn-dot" id="bqn-reopen-dot" aria-hidden="true"></span>
+      <span data-i18n="quickNoteReopen">Bilgi Notu</span>
+    </button>
+  </aside>
 
   <!-- Sol Alt 3D Sahne Kontrol Çubuğu -->
   <div class="canvas-hud">
@@ -163,6 +385,6 @@
   </div>
 
   <!-- Uygulama Ana Modülü -->
-  <script type="module" src="./js/main.js?v=v33"></script>
+  <script type="module" src="./js/main.js?v=v75"></script>
 </body>
 </html>

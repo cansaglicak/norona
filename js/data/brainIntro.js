@@ -15,7 +15,7 @@ const BRAIN_INTRO_BY_LANG = {
       body:
         'İnsan beyni vücut ağırlığının yalnızca %2’sini oluşturur; ancak aldığın oksijenin ve günlük enerjinin yaklaşık %20’sini tek başına tüketir. Sen nefes alırken, yürürken ya da bir şarkı mırıldanırken arka planda durmaksızın çalışan bir kontrol merkezidir.',
       statValue: '%20',
-      statLabel: 'Günlük enerji tüketim payı (yaklaşık 20 Watt — küçük bir ampul kadar)',
+      statLabel: 'Günlük enerji tüketim payı (yaklaşık 20 watt — küçük bir ampul kadar)',
       cameraPreset: 'hero',
       highlightRegions: [],
       pulsePaths: [],
@@ -30,7 +30,16 @@ const BRAIN_INTRO_BY_LANG = {
       body:
         'Beynin içindeki yaklaşık 86 milyar sinir hücresi (nöron), trilyonlarca bağlantı noktası (sinaps) üzerinden saniyede yüzlerce kez elektrik ve kimyasal sinyal taşır. Düşünceler, anılar ve hisler işte bu anlık ışık yollarının bir sonucudur.',
       statValue: '86 Milyar',
-      statLabel: 'Birbiriyle trilyonlarca sinaps üzerinden haberleşen nöron sayısı',
+      statLabel: 'Birbiriyle trilyonlarca sinaps üzerinden haberleşen nöron sayısı (Herculano-Houzel, 2009)',
+      references: [
+        {
+          authors: 'Herculano-Houzel, S.',
+          year: 2009,
+          title: 'The Human Brain in Numbers: A Linearly Scaled-up Primate Brain',
+          journal: 'Frontiers in Human Neuroscience, 3, 31',
+          doi: '10.3389/neuro.09.031.2009'
+        }
+      ],
       cameraPreset: 'threeQuarter',
       highlightRegions: ['frontal', 'temporal', 'parietal', 'occipital'],
       pulsePaths: [
@@ -48,9 +57,9 @@ const BRAIN_INTRO_BY_LANG = {
       eyebrow: 'Kıvrımların Sırrı',
       title: 'Korteks ve Lobların İş Bölümü',
       body:
-        'Beynin dış yüzeyindeki kıvrımlar (girüs ve sulkuslar), çok geniş bir işlem yüzeyini kafatasının içine sığdırmak için evrimleşmiştir. Her lob farklı bir alanda uzmanlaşır: ön kısım karar verir, yanlar duyar, arka kısım görür, tepe dokunmayı işler.',
+        'Beynin dış yüzeyindeki kıvrımlar (girus ve sulkuslar), çok geniş bir işlem yüzeyini kafatasının içine sığdırmak için evrimleşmiştir. Her lob farklı bir alanda uzmanlaşır: ön kısım karar verir, yanlar duyar, arka kısım görür, tepe dokunmayı işler.',
       statValue: '4 + 3',
-      statLabel: '4 ana korteks lobu + Beyincik, Beyin Sapı ve İç Limbik Çekirdek',
+      statLabel: '4 ana korteks lobu + beyincik, beyin sapı ve iç limbik çekirdek',
       cameraPreset: 'lateralRight',
       highlightRegions: ['frontal', 'parietal', 'temporal', 'occipital', 'cerebellum', 'brainstem'],
       pulsePaths: [
@@ -67,7 +76,7 @@ const BRAIN_INTRO_BY_LANG = {
       eyebrow: 'Yüzeyin Altındaki Çekirdek',
       title: 'Duyguların ve Hafızanın Kalbi',
       body:
-        'Dış kabuğu şeffaflaştırdığımızda beynin derinliklerindeki Limbik Sistem ortaya çıkar. Amigdala tehlikeyi ve heyecanı tartar, Hipokampus yaşadıklarını uzun süreli anıya dönüştürür. Şimdi günlük hayatta bu bölgelerin birlikte nasıl çalıştığını canlı izle.',
+        'Dış kabuğu şeffaflaştırdığımızda beynin derinliklerindeki limbik sistem ortaya çıkar. Amigdala tehlikeyi ve heyecanı tartar, hipokampus yaşadıklarını uzun süreli anıya dönüştürür. Şimdi günlük hayatta bu bölgelerin birlikte nasıl çalıştığını canlı izle.',
       statValue: 'Anlık Ağ',
       statLabel: 'Dış korteks ile iç limbik çekirdek her saniye birlikte karar verir',
       cameraPreset: 'limbicView',
@@ -106,7 +115,16 @@ const BRAIN_INTRO_BY_LANG = {
       body:
         'Roughly 86 billion nerve cells (neurons) exchange electrical and chemical signals hundreds of times per second across trillions of junctions (synapses). Every thought, memory, and emotion emerges from these living pathways.',
       statValue: '86 Billion',
-      statLabel: 'Neurons communicating across trillions of synaptic connections',
+      statLabel: 'Neurons communicating across trillions of synaptic connections (Herculano-Houzel, 2009)',
+      references: [
+        {
+          authors: 'Herculano-Houzel, S.',
+          year: 2009,
+          title: 'The Human Brain in Numbers: A Linearly Scaled-up Primate Brain',
+          journal: 'Frontiers in Human Neuroscience, 3, 31',
+          doi: '10.3389/neuro.09.031.2009'
+        }
+      ],
       cameraPreset: 'threeQuarter',
       highlightRegions: ['frontal', 'temporal', 'parietal', 'occipital'],
       pulsePaths: [

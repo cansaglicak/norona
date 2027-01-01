@@ -5,7 +5,7 @@
  * arasında pürüzsüz geçişi yönetir ve 3D sahneye bildirir.
  */
 
-import { i18n } from '../i18n/i18n.js?v=v23';
+import { i18n } from '../i18n/i18n.js?v=v39';
 
 const STORAGE_KEY = 'norona_theme_v1';
 
